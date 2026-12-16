@@ -75,18 +75,22 @@ func newLogin(hc *http.Client, host string, cfg Config) func(ctx context.Context
 			return "", fmt.Errorf("reading login response from %s: %w", host, err)
 		}
 		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
-			return "", fmt.Errorf("logging in to Cohesity cluster %s as %q (domain %q): HTTP %d: %s",
+			err := fmt.Errorf("logging in to Cohesity cluster %s as %q (domain %q): HTTP %d: %s",
 				host, cfg.ClusterUsername, cfg.ClusterDomain, resp.StatusCode, truncate(respBody))
+			if resp.StatusCode < http.StatusInternalServerError {
+				err = permanentError{err}
+			}
+			return "", err
 		}
 
 		var parsed struct {
 			AccessToken string `json:"accessToken"`
 		}
 		if err := json.Unmarshal(respBody, &parsed); err != nil {
-			return "", fmt.Errorf("decoding login response from %s: %w", host, err)
+			return "", permanentError{fmt.Errorf("decoding login response from %s: %w", host, err)}
 		}
 		if parsed.AccessToken == "" {
-			return "", fmt.Errorf("login response from %s contained no access token", host)
+			return "", permanentError{fmt.Errorf("login response from %s contained no access token", host)}
 		}
 		return parsed.AccessToken, nil
 	}

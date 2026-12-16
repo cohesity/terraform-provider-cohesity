@@ -4,3 +4,5 @@
 *.env
 *.pem
 *.cer
+certs/
+*.key

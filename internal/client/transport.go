@@ -9,6 +9,7 @@ import (
 
 // retryTransport retries GET and HEAD requests on network errors and transient
 // server responses. Other methods are never retried because they may not be idempotent.
+// Login and certificate failures are never retried: repeating a rejected login can lock the account.
 type retryTransport struct {
 	base     http.RoundTripper
 	attempts int
@@ -43,7 +44,7 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func retryable(resp *http.Response, err error) bool {
 	if err != nil {
-		return true
+		return !isPermanent(err)
 	}
 	switch resp.StatusCode {
 	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:

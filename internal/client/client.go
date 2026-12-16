@@ -1,9 +1,6 @@
 package client
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -48,7 +45,7 @@ func New(cfg Config) (*Client, error) {
 
 	base := cleanhttp.DefaultPooledTransport()
 	base.TLSClientConfig = tlsCfg
-	logged := &loggingTransport{base: base}
+	logged := &loggingTransport{base: &tlsErrorTransport{base: base}}
 
 	tokens := &tokenSource{
 		login: newLogin(&http.Client{Transport: logged}, host, cfg),
@@ -91,22 +88,4 @@ func hostFromVIP(vip string) (string, error) {
 		return "", fmt.Errorf("invalid cluster_vip %q: no host", vip)
 	}
 	return u.Host, nil
-}
-
-func tlsConfig(cfg Config) (*tls.Config, error) {
-	tc := &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: cfg.InsecureSkipVerify, // #nosec G402 -- explicit opt-in via insecure_skip_verify
-	}
-	if cfg.CACertificate != "" {
-		pool, err := x509.SystemCertPool()
-		if err != nil {
-			pool = x509.NewCertPool()
-		}
-		if !pool.AppendCertsFromPEM([]byte(cfg.CACertificate)) {
-			return nil, errors.New("ca_certificate does not contain a valid PEM-encoded certificate")
-		}
-		tc.RootCAs = pool
-	}
-	return tc, nil
 }

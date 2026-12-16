@@ -25,10 +25,11 @@ const loginPath = "/irisservices/api/v1/public/accessTokens"
 // fakeCluster is a TLS server that issues tokens tok-1, tok-2, ... and routes other requests to api.
 type fakeCluster struct {
 	*httptest.Server
-	logins    atomic.Int32
-	loginBody atomic.Value // map[string]any
-	loginCode int
-	api       http.HandlerFunc
+	logins        atomic.Int32 // successful logins
+	loginAttempts atomic.Int32
+	loginBody     atomic.Value // map[string]any
+	loginCode     int
+	api           http.HandlerFunc
 }
 
 func newFakeCluster(t *testing.T, api http.HandlerFunc) *fakeCluster {
@@ -39,6 +40,7 @@ func newFakeCluster(t *testing.T, api http.HandlerFunc) *fakeCluster {
 			fc.api(w, r)
 			return
 		}
+		fc.loginAttempts.Add(1)
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		fc.loginBody.Store(body)
@@ -202,6 +204,24 @@ func TestClient_loginFailure(t *testing.T) {
 	}
 	if strings.Contains(msg, "s3cret") {
 		t.Errorf("error leaks the password: %s", msg)
+	}
+	if got := fc.loginAttempts.Load(); got != 1 {
+		t.Errorf("login attempts = %d, want 1 (a rejected login must not be retried; it can lock the account)", got)
+	}
+}
+
+func TestClient_retriesGETWhenLoginUnavailable(t *testing.T) {
+	fc := newFakeCluster(t, func(w http.ResponseWriter, r *http.Request) {
+		jsonOK(w, http.StatusOK, `{}`)
+	})
+	fc.loginCode = http.StatusServiceUnavailable
+	c := newTestClient(t, fc.config())
+
+	if err := getCluster(c); err == nil {
+		t.Fatal("expected an error")
+	}
+	if got := fc.loginAttempts.Load(); got != maxGetAttempts {
+		t.Errorf("login attempts = %d, want %d (a 503 during login is transient)", got, maxGetAttempts)
 	}
 }
 

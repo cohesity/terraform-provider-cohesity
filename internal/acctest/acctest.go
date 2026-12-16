@@ -4,6 +4,7 @@
 //	COHESITY_IP, COHESITY_USERNAME, COHESITY_PASSWORD   (required)
 //	COHESITY_DOMAIN                                      (optional, default LOCAL)
 //	COHESITY_CA_CERT_FILE or COHESITY_INSECURE_SKIP_VERIFY=true
+//	COHESITY_TLS_SERVER_NAME                             (optional)
 package acctest
 
 import (
@@ -84,6 +85,7 @@ func NewClient() (*client.Client, error) {
 		ClusterUsername:    os.Getenv("COHESITY_USERNAME"),
 		ClusterPassword:    os.Getenv("COHESITY_PASSWORD"),
 		ClusterDomain:      os.Getenv("COHESITY_DOMAIN"),
+		TLSServerName:      os.Getenv("COHESITY_TLS_SERVER_NAME"),
 		InsecureSkipVerify: os.Getenv("COHESITY_INSECURE_SKIP_VERIFY") == "true",
 	}
 	if cfg.ClusterDomain == "" {

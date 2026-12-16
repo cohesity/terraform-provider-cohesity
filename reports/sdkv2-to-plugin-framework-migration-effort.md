@@ -49,7 +49,7 @@ note: Written from first principles against the current code base. Earlier migra
 | `cluster_password` | `Required`, `Sensitive`, env `COHESITY_PASSWORD` | same | same (`Sensitive: true`) |
 | `support_password` | `Optional`, `Sensitive` | none | 1:1. Gets a `DeprecationMessage` once SSH is removed (ignored, not rejected) |
 | `cluster_domain` | `Optional`, `Default: "LOCAL"` | No provider-level defaults | `Optional`; apply `"LOCAL"` in `Configure` |
-| (new) `ca_certificate`, `insecure_skip_verify` | none | none | New optional attributes (TLS, see BC-05) |
+| (new) `ca_certificate`, `tls_server_name`, `insecure_skip_verify` | none | none | New optional attributes (TLS, see BC-05) |
 | Configure | `ConfigureContextFunc` returns `utils.Config` (credentials only) | `resp.ResourceData = client` | Build **one authenticated client** here (token cached) instead of every CRUD function re-authenticating |
 
 ### 2.2 Resources
@@ -397,7 +397,7 @@ Legend for **Decision in the single release**: **Included** = ships in v3.0.0; *
 | BC-02 | Converting `MaxItems:1`/list blocks to nested attributes (`x = { … }`) or `SingleNestedBlock` | backup_policy, snmp, notification rules | HCL + State | **Excluded** | Keep `ListNestedBlock`, so existing HCL and state work unchanged |
 | BC-03 | `node_ips` List → Set | ngce_cluster | State + HCL (`node_ips[0]` references break) | **Excluded** | Order-insensitive custom list type instead |
 | BC-04 | `dns_server_ips`/`ntp_servers`/`domain_names` comma-strings → lists | ngce_cluster | HCL + State | **Excluded** | Keep strings; list variants can be added later as non-breaking additions |
-| BC-05 | TLS certificate verification **on by default** | users whose cluster has a self-signed/untrusted certificate — **likely most users** (see §7.4) | Behaviour (apply fails until a CA is supplied or verification is explicitly disabled) | **Open decision (§7.4)** | New provider attributes `ca_certificate` (PEM) and `insecure_skip_verify` exist (implemented in `internal/client`). What happens when neither is set is undecided. |
+| BC-05 | TLS certificate verification **on by default** | users whose cluster has a self-signed/untrusted certificate — **likely most users** (see §7.4) | Behaviour (apply fails until a CA is supplied or verification is explicitly disabled) | **Open decision (§7.4)** | New provider attributes `ca_certificate` (PEM), `tls_server_name` and `insecure_skip_verify`, with environment fallbacks, exist (implemented in `internal/client`). What happens when neither `ca_certificate` nor `insecure_skip_verify` is set is undecided. |
 | BC-06 | Validators on previously free-form values (`qos_type`, `priority`, `run_type`, `state`, `vmware_type`, `snmp_version`, `auth_protocol`, `priv_protocol`, port ranges) | configs with invalid values (e.g. the shipped SNMP example `auth_protocol = "auth_protocol"`) | HCL (validation error at plan) | **Included** | Errors with the allowed-value list in the message; examples fixed; upgrade guide lists every new constraint. *Softer alternative:* emit warnings in v3.0.0 and errors in v4. |
 | BC-07 | `cohesity_ngce_cluster` admin password must be supplied and the factory password is rotated | users **creating new** NGCE clusters | HCL (new clusters only) | **Softened** | `admin_password` is enforced only when the resource is being created; existing clusters in state are unaffected |
 | BC-08 | Secrets become write-only (no longer stored in state) | users reading secrets from state; Terraform < 1.11 | CLI + State | **Deferred** | v3.0.0 adds `password_wo`/`*_wo` + `*_wo_version` alongside existing attributes (`ConflictsWith`), plus a `PreferWriteOnlyAttribute` warning. Originals are deprecated; removal in v4. |
@@ -459,13 +459,13 @@ Tip for finding these early: run the existing v2.1.3 acceptance tests with `TF_L
 
 ### 7.4 Open decision: TLS verification default (BC-05)
 
-**Finding (2026-12-16, during M0).** Go (since 1.15) verifies the server name only against the certificate's Subject Alternative Names (SANs); the Common Name is ignored. Cohesity's factory self-signed certificate (`O=Cohesity Inc, CN=Cohesity Inc Server`) carries **no SAN extension** (confirmed on a public 7.x cluster scan). The test cluster (`7.5_release-20261005`) presents a certificate issued by that CA, also without SANs. Result:
+**Finding (2026-12-16, during M0).** Go (since 1.15) verifies the server name only against the certificate's Subject Alternative Names (SANs); the Common Name is ignored. The test cluster (`7.5_release-20261005`) presents a self-signed certificate `O=Cohesity Inc, CN=Cohesity Inc Server` whose only SAN is `DNS:*.eng.cohesity.com`, with no IP SANs. A public scan of another 7.x cluster reported the same subject with **no SAN extension at all** (not verified by us). Connecting by IP, as most configurations do, therefore fails:
 
 ```
 x509: cannot validate certificate for <cluster IP> because it doesn't contain any IP SANs
 ```
 
-This happens **even when the certificate is supplied as `ca_certificate`**, because the chain-of-trust check passes but the server-name check cannot. So with verification on by default, every cluster still on its factory certificate — or on any certificate without SANs — fails on the first `plan` after upgrading. The v2.1.3 provider never noticed because it hard-codes `InsecureSkipVerify: true`.
+This happens **even when the certificate is supplied as `ca_certificate`**, because the chain-of-trust check passes but the server-name check does not. If the certificate has a DNS SAN, `tls_server_name` (or connecting by that name) fixes it; a certificate with no SANs cannot be verified at all. So with verification on by default, every cluster reached by an address its certificate does not list fails on the first `plan` after upgrading until the user sets `ca_certificate` and, when connecting by IP, `tls_server_name`. The v2.1.3 provider never noticed because it hard-codes `InsecureSkipVerify: true`.
 
 **Options for clusters that set neither `ca_certificate` nor `insecure_skip_verify`:**
 
@@ -477,7 +477,20 @@ This happens **even when the certificate is supplied as `ca_certificate`**, beca
 
 **Deferred enhancement — trust a supplied cluster certificate without SANs.** When `ca_certificate` is set and the cluster presents exactly that certificate (or one signed by it), verify the chain but skip the SAN name check (a `VerifyConnection` callback). This makes `ca_certificate` usable with factory certificates while still rejecting any other certificate. Not implemented yet; revisit together with this decision.
 
-**Needed to decide:** confirm with the platform team whether any current release ships a SAN-bearing default certificate, and get product/field input on A vs B vs C. Until then, acceptance tests run with `COHESITY_INSECURE_SKIP_VERIFY=true`.
+**Needed to decide:** confirm with the platform team whether any current release ships a SAN-bearing default certificate, and get product/field input on A vs B vs C.
+
+**Implemented for the secure path (2026-12-16, M0):**
+
+| Item | Behaviour |
+|------|-----------|
+| `tls_server_name` | Verify the certificate against a name other than `cluster_vip` (for example the FQDN while connecting by IP) |
+| Environment fallbacks | `COHESITY_CA_CERT_FILE` (path), `COHESITY_TLS_SERVER_NAME`, `COHESITY_INSECURE_SKIP_VERIFY`; HCL takes precedence |
+| `ca_certificate` | Validated at `terraform validate` (PEM certificates only; a pasted private key is rejected without echoing it). When set, it **replaces** the system trust store rather than adding to it |
+| Actionable TLS errors | No SANs, wrong name (lists the SANs and suggests `tls_server_name`), untrusted issuer (names it), expired. Handles the macOS verifier, which reports untrusted chains with a generic error |
+| No retries on permanent failures | Certificate errors and 4xx login rejections are no longer retried. Previously a wrong password caused three logins per GET, risking account lockout |
+| Warnings | Verification disabled; `ca_certificate` / `tls_server_name` ignored while `insecure_skip_verify` is true |
+
+**Verified on the test cluster.** With `ca_certificate` set to the cluster's self-signed certificate and `tls_server_name = "cohesity.eng.cohesity.com"` (the FQDN on the VIP settings page), the full acceptance suite passes with verification on while connecting by IP; a wrong server name or CA is rejected. Ask the platform team which releases or configurations put SANs on the self-signed certificate (for example, whether the `*.eng.cohesity.com` SAN comes from the configured FQDN). Acceptance tests now run with verification on.
 
 ---
 
@@ -609,7 +622,7 @@ X7 (v2.1.x maintenance) runs throughout at about half a day per fortnight. With 
 | Backup-policy model complexity / regressions | Medium | High | Table-driven round-trip unit tests before the CRUD port; a single declarative schema description reused by schema, model and mapping |
 | Users still on Terraform < 1.0 | Low | Medium | Protocol 5 alternative (same effort); decide before M0 |
 | Users relying on silently-ignored invalid values | Medium | Low | Allowed-value lists in error messages and upgrade guide; softer warning-only alternative available |
-| Users with self-signed cluster certificates hit TLS errors after upgrade (the factory certificate has no SANs, see §7.4) | High | **High** if BC-05 is enforced | Clear error text pointing at `ca_certificate` / `insecure_skip_verify`; first item in the upgrade guide |
+| Users with self-signed cluster certificates hit TLS errors after upgrade (self-signed certificates list no IP SANs and may have no SANs at all, see §7.4) | High | **High** if BC-05 is enforced | Clear error text pointing at `ca_certificate` / `insecure_skip_verify`; first item in the upgrade guide |
 | go-sdk behaviour differs from management-sdk-go for v1 calls | Low | Medium | Same REST endpoints; compare request payloads in unit tests with recorded fixtures |
 | Effort overrun pushes the single GA date | Medium | Medium | 25 % contingency; scope lever: defer the optional items (action, data sources, write-only variants) without affecting compatibility |
 

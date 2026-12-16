@@ -8,5 +8,6 @@ type Config struct {
 	SupportPassword    string
 	ClusterDomain      string
 	CACertificate      string
+	TLSServerName      string
 	InsecureSkipVerify bool
 }

@@ -21,6 +21,7 @@ func TestAccClient_getCluster(t *testing.T) {
 		ClusterUsername:    os.Getenv("COHESITY_USERNAME"),
 		ClusterPassword:    os.Getenv("COHESITY_PASSWORD"),
 		ClusterDomain:      os.Getenv("COHESITY_DOMAIN"),
+		TLSServerName:      os.Getenv("COHESITY_TLS_SERVER_NAME"),
 		InsecureSkipVerify: os.Getenv("COHESITY_INSECURE_SKIP_VERIFY") == "true",
 	}
 	if cfg.ClusterDomain == "" {
