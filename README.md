@@ -23,7 +23,7 @@ This provider plugin is maintained by [Cohesity](https://www.cohesity.com/)
 
 ## <a name ="requirements"></a> Requirements :clipboard:
 
--	[Terraform](https://www.terraform.io/downloads.html) 0.12.20+
+-	[Terraform](https://www.terraform.io/downloads.html) 1.0+
 -	[Go](https://golang.org/doc/install) 1.26+ (to build the provider plugin)
 -   [Cohesity](https://www.cohesity.com/) DataPlatform 6.4+
 

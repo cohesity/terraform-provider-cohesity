@@ -2,9 +2,9 @@ package main
 
 //go:generate terraform fmt -recursive ./examples/
 
-// Docs generation is disabled until every resource is served by the Framework
-// provider: tfplugindocs deletes docs for resources the provider does not expose.
-// go:generate go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate -provider-name cohesity
+// Docs generation (tfplugindocs generate -provider-name cohesity) is disabled until
+// every resource is served by the Framework provider: tfplugindocs deletes docs for
+// resources the provider does not expose.
 
 import (
 	"context"
