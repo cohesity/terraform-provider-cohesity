@@ -383,7 +383,7 @@ Legend for **Decision in the single release**: **Included** = ships in v3.0.0; *
 | BC-02 | Converting `MaxItems:1`/list blocks to nested attributes (`x = { … }`) or `SingleNestedBlock` | backup_policy, snmp, notification rules | HCL + State | **Excluded** | Keep `ListNestedBlock`, so existing HCL and state work unchanged |
 | BC-03 | `node_ips` List → Set | ngce_cluster | State + HCL (`node_ips[0]` references break) | **Excluded** | Order-insensitive custom list type instead |
 | BC-04 | `dns_server_ips`/`ntp_servers`/`domain_names` comma-strings → lists | ngce_cluster | HCL + State | **Excluded** | Keep strings; list variants can be added later as non-breaking additions |
-| BC-05 | TLS certificate verification **on by default** | users whose cluster has a self-signed/untrusted certificate | Behaviour (apply fails until a CA is supplied or verification is explicitly disabled) | **Included** | New provider attributes `ca_certificate` (PEM) and `insecure_skip_verify` (default `false`; when `true` a warning diagnostic is emitted on every run). Upgrade guide shows both fixes. |
+| BC-05 | TLS certificate verification **on by default** | users whose cluster has a self-signed/untrusted certificate — **likely most users** (see §7.4) | Behaviour (apply fails until a CA is supplied or verification is explicitly disabled) | **Open decision (§7.4)** | New provider attributes `ca_certificate` (PEM) and `insecure_skip_verify` exist (implemented in `internal/client`). What happens when neither is set is undecided. |
 | BC-06 | Validators on previously free-form values (`qos_type`, `priority`, `run_type`, `state`, `vmware_type`, `snmp_version`, `auth_protocol`, `priv_protocol`, port ranges) | configs with invalid values (e.g. the shipped SNMP example `auth_protocol = "auth_protocol"`) | HCL (validation error at plan) | **Included** | Errors with the allowed-value list in the message; examples fixed; upgrade guide lists every new constraint. *Softer alternative:* emit warnings in v3.0.0 and errors in v4. |
 | BC-07 | `cohesity_ngce_cluster` admin password must be supplied and the factory password is rotated | users **creating new** NGCE clusters | HCL (new clusters only) | **Softened** | `admin_password` is enforced only when the resource is being created; existing clusters in state are unaffected |
 | BC-08 | Secrets become write-only (no longer stored in state) | users reading secrets from state; Terraform < 1.11 | CLI + State | **Deferred** | v3.0.0 adds `password_wo`/`*_wo` + `*_wo_version` alongside existing attributes (`ConflictsWith`), plus a `PreferWriteOnlyAttribute` warning. Originals are deprecated; removal in v4. |
@@ -396,7 +396,7 @@ Legend for **Decision in the single release**: **Included** = ships in v3.0.0; *
 
 **Net effect for a typical user upgrading v2.1.3 → v3.0.0:**
 1. Terraform ≥ 1.0.
-2. Supply `ca_certificate` or set `insecure_skip_verify = true`.
+2. Depending on the BC-05 decision (§7.4): possibly supply `ca_certificate` or set `insecure_skip_verify = true`.
 3. Fix any invalid enum/port values.
 4. Review the one-time plan diffs caused by defect fixes.
 
@@ -442,6 +442,28 @@ No HCL restructuring and no state surgery are needed.
 | Blocks cannot be Required/Computed | Allowed | Not allowed | 10 required blocks in backup policy, `node_ip_map` | List validators / attribute conversion (§4) |
 
 Tip for finding these early: run the existing v2.1.3 acceptance tests with `TF_LOG=WARN` and collect every "legacy plugin SDK" consistency warning before porting each resource. Each warning becomes a Framework error.
+
+### 7.4 Open decision: TLS verification default (BC-05)
+
+**Finding (2026-12-16, during M0).** Go (since 1.15) verifies the server name only against the certificate's Subject Alternative Names (SANs); the Common Name is ignored. Cohesity's factory self-signed certificate (`O=Cohesity Inc, CN=Cohesity Inc Server`) carries **no SAN extension** (confirmed on a public 7.x cluster scan). The test cluster (`7.5_release-20261005`) presents a certificate issued by that CA, also without SANs. Result:
+
+```
+x509: cannot validate certificate for <cluster IP> because it doesn't contain any IP SANs
+```
+
+This happens **even when the certificate is supplied as `ca_certificate`**, because the chain-of-trust check passes but the server-name check cannot. So with verification on by default, every cluster still on its factory certificate — or on any certificate without SANs — fails on the first `plan` after upgrading. The v2.1.3 provider never noticed because it hard-codes `InsecureSkipVerify: true`.
+
+**Options for clusters that set neither `ca_certificate` nor `insecure_skip_verify`:**
+
+| Option | v3.0.0 behaviour | Upgrade impact | Security |
+|--------|------------------|----------------|----------|
+| A. Enforce (as originally planned) | Fail until `ca_certificate` (with a SAN-bearing cluster certificate) or `insecure_skip_verify = true` is set | Breaks most existing users on day one | Best |
+| B. Warn, enforce in v4 | Connect without verification, emit a warning diagnostic on every run explaining how to enable verification | None | Same as today until v4 |
+| C. Enforce, but default `insecure_skip_verify` from an env var | As A, but `COHESITY_INSECURE_SKIP_VERIFY=true` restores old behaviour without HCL changes | Breaks until the env var is set | Best for those who act |
+
+**Deferred enhancement — trust a supplied cluster certificate without SANs.** When `ca_certificate` is set and the cluster presents exactly that certificate (or one signed by it), verify the chain but skip the SAN name check (a `VerifyConnection` callback). This makes `ca_certificate` usable with factory certificates while still rejecting any other certificate. Not implemented yet; revisit together with this decision.
+
+**Needed to decide:** confirm with the platform team whether any current release ships a SAN-bearing default certificate, and get product/field input on A vs B vs C. Until then, acceptance tests run with `COHESITY_INSECURE_SKIP_VERIFY=true`.
 
 ---
 
@@ -573,7 +595,7 @@ X7 (v2.1.x maintenance) runs throughout at about half a day per fortnight. With 
 | Backup-policy model complexity / regressions | Medium | High | Table-driven round-trip unit tests before the CRUD port; a single declarative schema description reused by schema, model and mapping |
 | Users still on Terraform < 1.0 | Low | Medium | Protocol 5 alternative (same effort); decide before M0 |
 | Users relying on silently-ignored invalid values | Medium | Low | Allowed-value lists in error messages and upgrade guide; softer warning-only alternative available |
-| Users with self-signed cluster certificates hit TLS errors after upgrade | High | Medium | Clear error text pointing at `ca_certificate` / `insecure_skip_verify`; first item in the upgrade guide |
+| Users with self-signed cluster certificates hit TLS errors after upgrade (the factory certificate has no SANs, see §7.4) | High | **High** if BC-05 is enforced | Clear error text pointing at `ca_certificate` / `insecure_skip_verify`; first item in the upgrade guide |
 | go-sdk behaviour differs from management-sdk-go for v1 calls | Low | Medium | Same REST endpoints; compare request payloads in unit tests with recorded fixtures |
 | Effort overrun pushes the single GA date | Medium | Medium | 25 % contingency; scope lever: defer the optional items (action, data sources, write-only variants) without affecting compatibility |
 
