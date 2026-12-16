@@ -3,7 +3,7 @@ report: 003
 date: 2026-12-15 12:32
 revised: 2026-12-15 13:21 (re-planned for a single-release delivery)
 branch: feature/plugin-framework-migration
-current_release: v2.1.3 (terraform-plugin-sdk/v2 v2.34.0, protocol 5)
+current_release: v2.1.4 (terraform-plugin-sdk/v2 v2.34.0, protocol 5; tagged 2026-11-09 = master). Earlier drafts said v2.1.3; state-compatibility baselines use v2.1.4.
 target_release: v3.0.0 — the only release containing the migration
 target_stack: terraform-plugin-framework v1.19.0 (+ validators v0.19.0, timeouts v0.7.0, nettypes v0.3.0, testing v1.16.0, log v0.11.0)
 note: Written from first principles against the current code base. Earlier migration documents in `migration-research/` were intentionally not consulted.
@@ -228,6 +228,20 @@ Behavioural items:
 - Read currently sets `is_tls_enabled`, which is not in the schema. SDKv2 silently ignores this; the **Framework raises an error**.
 - The GET call expects HTTP 202; replace it with go-sdk `GetSyslogServerByID`.
 - Add `tls_enabled` (Optional+Computed, default `true`) as a non-breaking addition.
+
+**Status: ported (M1).** `internal/resources/syslogserver`. Verified on Cohesity 7.5 (`7.5_release-20261005`):
+
+| Finding on 7.5 | Handling in the port |
+|----------------|----------------------|
+| Create, update and the supported-program-names call answer **202**; go-sdk expects 201/200 and reports an error | `client.AcceptStatus(202, expected)` per call; get also mapped (older clusters answer 202) |
+| Get answers **200**, but v2.1.4 requires 202, so **v2.1.4 fails every apply of this resource on 7.5** | n/a in the port; state-compat acceptance test skipped on 7.5 (no valid v2.1.4 state can exist there). Offline test feeds v2.1.4-shaped state through `UpgradeResourceState` instead |
+| v2.1.4 always sends `isTlsEnabled: true`; 7.5 rejects TLS for udp, so **udp servers (including the shipped example) cannot be created** | `tls_enabled` defaults to `true` for tcp and `false` for udp (instead of a static `true`); udp + `tls_enabled = true` rejected at plan |
+| A missing ID returns **500** "Failed to find syslog server", not 404 | Absence confirmed by listing; resource removed from state when gone |
+| `caCertificate` is never returned | Kept from state; import ignores it. v2.1.4 wrote `""` on read (perpetual diff) |
+| With tcp + TLS, the cluster requires `ca_certificate` to be a real CA (`CA:TRUE`) | Documented on the attribute |
+| Valid program names are cluster-defined (`sshd`, `cluster_audit`, …); e.g. `kernel` is rejected | Left to the API error; no client-side list |
+
+These are BC-12-type behaviour changes (things that failed now work); no state migration is needed.
 
 ### 6.2 `cohesity_configure_smtp`: A 1 d · B 1.5 d
 
@@ -496,7 +510,7 @@ resource.Test(t, resource.TestCase{
     Steps: []resource.TestStep{
         {   // 1. create with the last SDKv2 release from the registry
             ExternalProviders: map[string]resource.ExternalProvider{
-                "cohesity": {Source: "cohesity/cohesity", VersionConstraint: "2.1.3"},
+                "cohesity": {Source: "cohesity/cohesity", VersionConstraint: "2.1.4"},
             },
             Config: cfg,
         },
