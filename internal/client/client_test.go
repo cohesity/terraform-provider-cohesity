@@ -293,6 +293,27 @@ func TestClient_TLSVerification(t *testing.T) {
 	})
 }
 
+func TestAcceptStatus(t *testing.T) {
+	fc := newFakeCluster(t, func(w http.ResponseWriter, r *http.Request) {
+		jsonOK(w, http.StatusAccepted, `{"id":9,"name":"s1"}`)
+	})
+	c := newTestClient(t, fc.config())
+	params := func() *syslog.AddSyslogServerParams {
+		return syslog.NewAddSyslogServerParamsWithContext(context.Background()).WithBody(&models.SyslogServer{})
+	}
+
+	if _, err := c.V2.Syslog.AddSyslogServer(params(), nil); err == nil {
+		t.Fatal("without AcceptStatus, a 202 should be reported as an error by the generated code")
+	}
+	resp, err := c.V2.Syslog.AddSyslogServer(params(), nil, AcceptStatus(http.StatusAccepted, http.StatusCreated))
+	if err != nil {
+		t.Fatalf("AddSyslogServer: %s", err)
+	}
+	if resp.Payload.ID == nil || *resp.Payload.ID != 9 {
+		t.Errorf("payload not decoded: %+v", resp.Payload)
+	}
+}
+
 func TestNew_invalidConfig(t *testing.T) {
 	for name, cfg := range map[string]Config{
 		"bad PEM":     {ClusterVIP: "10.0.0.1", CACertificate: "not a certificate"},
