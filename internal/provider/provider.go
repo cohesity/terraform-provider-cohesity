@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/cohesity/terraform-provider-cohesity/internal/client"
+	"github.com/cohesity/terraform-provider-cohesity/internal/resources/syslogserver"
 )
 
 const (
@@ -163,7 +164,9 @@ func (p *cohesityProvider) Configure(ctx context.Context, req provider.Configure
 }
 
 func (p *cohesityProvider) Resources(_ context.Context) []func() resource.Resource {
-	return nil
+	return []func() resource.Resource{
+		syslogserver.NewResource,
+	}
 }
 
 func (p *cohesityProvider) DataSources(_ context.Context) []func() datasource.DataSource {
