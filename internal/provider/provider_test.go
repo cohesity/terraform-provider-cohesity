@@ -110,14 +110,15 @@ func configured(t *testing.T, resp *provider.ConfigureResponse) *client.Config {
 	if resp.Diagnostics.HasError() {
 		t.Fatalf("unexpected errors: %v", resp.Diagnostics.Errors())
 	}
-	cfg, ok := resp.ResourceData.(*client.Config)
+	c, ok := resp.ResourceData.(*client.Client)
 	if !ok {
-		t.Fatalf("ResourceData is %T, want *client.Config", resp.ResourceData)
+		t.Fatalf("ResourceData is %T, want *client.Client", resp.ResourceData)
 	}
 	if resp.DataSourceData != resp.ResourceData {
 		t.Errorf("DataSourceData and ResourceData differ")
 	}
-	return cfg
+	cfg := c.Config()
+	return &cfg
 }
 
 func TestConfigure_fromConfig(t *testing.T) {
@@ -194,6 +195,22 @@ func TestConfigure_insecureSkipVerifyWarns(t *testing.T) {
 	}
 	if resp.Diagnostics.WarningsCount() != 1 {
 		t.Errorf("got %d warnings, want 1", resp.Diagnostics.WarningsCount())
+	}
+}
+
+func TestConfigure_invalidCACertificate(t *testing.T) {
+	clearProviderEnv(t)
+	resp := configure(t, map[string]tftypes.Value{
+		"cluster_vip":      str("10.0.0.1"),
+		"cluster_username": str("admin"),
+		"cluster_password": str("secret"),
+		"ca_certificate":   str("not a certificate"),
+	})
+	if !hasAttributeError(resp.Diagnostics, "Invalid Cohesity provider configuration") {
+		t.Fatalf("want invalid configuration error, got %v", resp.Diagnostics)
+	}
+	if resp.ResourceData != nil {
+		t.Errorf("ResourceData set despite errors")
 	}
 }
 

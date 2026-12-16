@@ -18,7 +18,7 @@ import (
 const (
 	envClusterVIP        = "COHESITY_IP"
 	envClusterUsername   = "COHESITY_USERNAME"
-	envClusterPassword   = "COHESITY_PASSWORD"
+	envClusterPassword   = "COHESITY_PASSWORD" // #nosec G101 -- environment variable name, not a credential
 	defaultClusterDomain = "LOCAL"
 )
 
@@ -116,7 +116,7 @@ func (p *cohesityProvider) Configure(ctx context.Context, req provider.Configure
 		return
 	}
 
-	cfg := &client.Config{
+	cfg := client.Config{
 		ClusterVIP:         valueOrEnv(data.ClusterVIP, envClusterVIP),
 		ClusterUsername:    valueOrEnv(data.ClusterUsername, envClusterUsername),
 		ClusterPassword:    valueOrEnv(data.ClusterPassword, envClusterPassword),
@@ -147,13 +147,19 @@ func (p *cohesityProvider) Configure(ctx context.Context, req provider.Configure
 			"insecure_skip_verify = true: the cluster's TLS certificate is not verified. Prefer ca_certificate.")
 	}
 
+	c, err := client.New(cfg)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Cohesity provider configuration", err.Error())
+		return
+	}
+
 	tflog.Info(ctx, "Configured Cohesity provider", map[string]any{
 		"cluster_vip":    cfg.ClusterVIP,
 		"cluster_domain": cfg.ClusterDomain,
 	})
 
-	resp.ResourceData = cfg
-	resp.DataSourceData = cfg
+	resp.ResourceData = c
+	resp.DataSourceData = c
 }
 
 func (p *cohesityProvider) Resources(_ context.Context) []func() resource.Resource {
