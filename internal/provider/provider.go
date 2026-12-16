@@ -1,0 +1,179 @@
+package provider
+
+import (
+	"context"
+	"os"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
+
+	"github.com/cohesity/terraform-provider-cohesity/internal/client"
+)
+
+const (
+	envClusterVIP        = "COHESITY_IP"
+	envClusterUsername   = "COHESITY_USERNAME"
+	envClusterPassword   = "COHESITY_PASSWORD"
+	defaultClusterDomain = "LOCAL"
+)
+
+var _ provider.Provider = (*cohesityProvider)(nil)
+
+type cohesityProvider struct {
+	version string
+}
+
+type cohesityProviderModel struct {
+	ClusterVIP         types.String `tfsdk:"cluster_vip"`
+	ClusterUsername    types.String `tfsdk:"cluster_username"`
+	ClusterPassword    types.String `tfsdk:"cluster_password"`
+	SupportPassword    types.String `tfsdk:"support_password"`
+	ClusterDomain      types.String `tfsdk:"cluster_domain"`
+	CACertificate      types.String `tfsdk:"ca_certificate"`
+	InsecureSkipVerify types.Bool   `tfsdk:"insecure_skip_verify"`
+}
+
+// New returns a constructor for the Cohesity provider.
+func New(version string) func() provider.Provider {
+	return func() provider.Provider {
+		return &cohesityProvider{version: version}
+	}
+}
+
+func (p *cohesityProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
+	resp.TypeName = "cohesity"
+	resp.Version = p.version
+}
+
+func (p *cohesityProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "Manage Cohesity clusters and their protection configuration.",
+		Attributes: map[string]schema.Attribute{
+			"cluster_vip": schema.StringAttribute{
+				Optional:    true,
+				Description: "IP or hostname of Cohesity cluster node. Can also be set with the " + envClusterVIP + " environment variable.",
+			},
+			"cluster_username": schema.StringAttribute{
+				Optional:    true,
+				Description: "Cohesity cluster username. Can also be set with the " + envClusterUsername + " environment variable.",
+			},
+			"cluster_password": schema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "Cohesity cluster password. Can also be set with the " + envClusterPassword + " environment variable.",
+			},
+			"support_password": schema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "support password for the Cohesity cluster",
+			},
+			"cluster_domain": schema.StringAttribute{
+				Optional:    true,
+				Description: "The domain name of cohesity user. Defaults to " + defaultClusterDomain + ".",
+			},
+			"ca_certificate": schema.StringAttribute{
+				Optional:    true,
+				Description: "PEM-encoded CA certificate used to verify the cluster's TLS certificate.",
+			},
+			"insecure_skip_verify": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Skip verification of the cluster's TLS certificate. Not recommended; prefer ca_certificate.",
+			},
+		},
+	}
+}
+
+func (p *cohesityProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	var data cohesityProviderModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	for attr, v := range map[string]types.String{
+		"cluster_vip":      data.ClusterVIP,
+		"cluster_username": data.ClusterUsername,
+		"cluster_password": data.ClusterPassword,
+		"support_password": data.SupportPassword,
+		"cluster_domain":   data.ClusterDomain,
+		"ca_certificate":   data.CACertificate,
+	} {
+		if v.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(path.Root(attr), "Unknown provider configuration value",
+				"The provider cannot be configured because "+attr+" is not known until apply. Set it to a static value or use an environment variable.")
+		}
+	}
+	if data.InsecureSkipVerify.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(path.Root("insecure_skip_verify"), "Unknown provider configuration value",
+			"The provider cannot be configured because insecure_skip_verify is not known until apply.")
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	cfg := &client.Config{
+		ClusterVIP:         valueOrEnv(data.ClusterVIP, envClusterVIP),
+		ClusterUsername:    valueOrEnv(data.ClusterUsername, envClusterUsername),
+		ClusterPassword:    valueOrEnv(data.ClusterPassword, envClusterPassword),
+		SupportPassword:    data.SupportPassword.ValueString(),
+		ClusterDomain:      valueOrDefault(data.ClusterDomain, defaultClusterDomain),
+		CACertificate:      data.CACertificate.ValueString(),
+		InsecureSkipVerify: data.InsecureSkipVerify.ValueBool(),
+	}
+
+	for _, missing := range []struct {
+		attr, env, value string
+	}{
+		{"cluster_vip", envClusterVIP, cfg.ClusterVIP},
+		{"cluster_username", envClusterUsername, cfg.ClusterUsername},
+		{"cluster_password", envClusterPassword, cfg.ClusterPassword},
+	} {
+		if missing.value == "" {
+			resp.Diagnostics.AddAttributeError(path.Root(missing.attr), "Missing Cohesity provider configuration",
+				"Set "+missing.attr+" in the provider configuration or the "+missing.env+" environment variable.")
+		}
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if cfg.InsecureSkipVerify {
+		resp.Diagnostics.AddAttributeWarning(path.Root("insecure_skip_verify"), "TLS certificate verification disabled",
+			"insecure_skip_verify = true: the cluster's TLS certificate is not verified. Prefer ca_certificate.")
+	}
+
+	tflog.Info(ctx, "Configured Cohesity provider", map[string]any{
+		"cluster_vip":    cfg.ClusterVIP,
+		"cluster_domain": cfg.ClusterDomain,
+	})
+
+	resp.ResourceData = cfg
+	resp.DataSourceData = cfg
+}
+
+func (p *cohesityProvider) Resources(_ context.Context) []func() resource.Resource {
+	return nil
+}
+
+func (p *cohesityProvider) DataSources(_ context.Context) []func() datasource.DataSource {
+	return nil
+}
+
+func valueOrEnv(v types.String, env string) string {
+	if s := v.ValueString(); s != "" {
+		return s
+	}
+	return os.Getenv(env)
+}
+
+func valueOrDefault(v types.String, def string) string {
+	if s := v.ValueString(); s != "" {
+		return s
+	}
+	return def
+}

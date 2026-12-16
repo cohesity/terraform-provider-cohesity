@@ -2,15 +2,34 @@ package main
 
 //go:generate terraform fmt -recursive ./examples/
 
-//go:generate go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate -provider-name cohesity
+// Docs generation is disabled until every resource is served by the Framework
+// provider: tfplugindocs deletes docs for resources the provider does not expose.
+// go:generate go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate -provider-name cohesity
 
 import (
-	"github.com/hashicorp/terraform-plugin-sdk/v2/plugin"
+	"context"
+	"flag"
+	"log"
 
-	"github.com/cohesity/terraform-provider-cohesity/cohesity"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+
+	"github.com/cohesity/terraform-provider-cohesity/internal/provider"
 )
 
+// version is set at build time by goreleaser.
+var version = "dev"
+
 func main() {
-	plugin.Serve(&plugin.ServeOpts{
-		ProviderFunc: cohesity.Provider})
+	var debug bool
+	flag.BoolVar(&debug, "debug", false, "run the provider with support for debuggers like delve")
+	flag.Parse()
+
+	err := providerserver.Serve(context.Background(), provider.New(version), providerserver.ServeOpts{
+		Address:         "registry.terraform.io/cohesity/cohesity",
+		Debug:           debug,
+		ProtocolVersion: 6,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 }
