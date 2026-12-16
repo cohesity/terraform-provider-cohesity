@@ -7,7 +7,7 @@ package main
 import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/plugin"
 
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity"
 )
 
 func main() {

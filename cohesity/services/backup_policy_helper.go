@@ -4,7 +4,7 @@ import (
 	"github.com/cohesity/go-sdk/v2/client/policy"
 	modelsV2 "github.com/cohesity/go-sdk/v2/models"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity/utils"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity/utils"
 )
 
 func BuildProtectionPolicyRequest(d *schema.ResourceData) *modelsV2.ProtectionPolicyRequest {

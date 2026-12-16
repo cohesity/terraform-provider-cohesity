@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity/services"
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity/utils"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity/services"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity/utils"
 
 	"golang.org/x/crypto/ssh"
 )

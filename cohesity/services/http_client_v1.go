@@ -9,7 +9,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity/utils"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity/utils"
 )
 
 type TokenResponse struct {
