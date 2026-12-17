@@ -9,7 +9,7 @@ import (
 	"github.com/cohesity/go-sdk/v2/client/syslog"
 	modelsV2 "github.com/cohesity/go-sdk/v2/models"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity/utils"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity/utils"
 )
 
 func BuildSyslogServerParam(d *schema.ResourceData, isNew bool) *modelsV2.SyslogServer {

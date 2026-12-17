@@ -1,0 +1,43 @@
+---
+page_title: "{{.ProviderShortName}} Provider"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.ProviderShortName}} Provider
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Verifying the cluster's TLS certificate
+
+The provider verifies the cluster's TLS certificate on every connection. Verification needs two things:
+
+1. **A trusted issuer.** By default the system trust store is used. If the cluster's certificate was issued by a
+   private CA, or is self-signed, set `ca_certificate` to that CA's PEM (or to the cluster's own certificate when it is
+   self-signed). When `ca_certificate` is set, only the certificates it contains are trusted.
+2. **A matching name.** The certificate's Subject Alternative Names (SANs) must include the address in `cluster_vip`.
+   The certificate's Common Name is not used. If the certificate lists the cluster's FQDN but you connect by IP, set
+   `tls_server_name` to the FQDN.
+
+Cohesity clusters ship with a self-signed certificate that may have no SANs at all; such a certificate cannot be
+verified. Import a certificate whose SANs include the cluster's FQDN and/or VIP on the cluster, then set
+`ca_certificate` to the issuing CA.
+
+`insecure_skip_verify = true` turns verification off. The connection, including the cluster password, can then be
+intercepted; use it only for short-lived test clusters.
+
+The TLS settings can also be supplied as environment variables:
+
+| Setting                | Environment variable            |
+|------------------------|---------------------------------|
+| `ca_certificate`       | `COHESITY_CA_CERT_FILE` (path to a PEM file) |
+| `tls_server_name`      | `COHESITY_TLS_SERVER_NAME`      |
+| `insecure_skip_verify` | `COHESITY_INSECURE_SKIP_VERIFY` |
+
+Values in the provider block take precedence over environment variables.
+
+{{ .SchemaMarkdown | trimspace }}

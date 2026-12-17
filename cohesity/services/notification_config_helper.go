@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity/utils"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity/utils"
 )
 
 type NotificationRule struct {

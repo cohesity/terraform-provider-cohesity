@@ -4,7 +4,7 @@ import (
 	smtpConfig "github.com/cohesity/go-sdk/v2/client/platform"
 	modelsV2 "github.com/cohesity/go-sdk/v2/models"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/terraform-providers/terraform-provider-cohesity/cohesity/utils"
+	"github.com/cohesity/terraform-provider-cohesity/cohesity/utils"
 )
 
 type SMTPConfiguration = modelsV2.SMTPConfiguration

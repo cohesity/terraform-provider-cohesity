@@ -2,7 +2,8 @@
 
 # Check gofmt
 echo "==> Checking that code complies with gofmt requirements..."
-gofmt_files=$(gofmt -l `find . -name '*.go' | grep -v vendor`)
+# ./cohesity is the frozen SDKv2 implementation and is intentionally not reformatted.
+gofmt_files=$(gofmt -l `find . -name '*.go' -not -path './cohesity/*' -not -path './vendor/*'`)
 if [[ -n ${gofmt_files} ]]; then
     echo 'gofmt needs running on the following files:'
     echo "${gofmt_files}"

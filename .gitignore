@@ -1,2 +1,8 @@
 .vscode*
 .DS_Store
+.env
+*.env
+*.pem
+*.cer
+certs/
+*.key
