@@ -266,7 +266,7 @@ Data pulled from each project's `go.mod` on the default branch (2026-12-15).
 |---------------------|--------------------|
 | `management-sdk-go` `NewCohesitySdkClient` (all mgmt resources) | One shared client built in provider `Configure`: v2 `access_token.CreateAccessToken` → cached bearer token (`httptransport.BearerToken`) reused by v1 and v2 clients |
 | `ProtectionSources().CreateRegisterProtectionSource` (source_vmware) | v1 `protection_sources.RegisterProtectionSource` (same model) — or v2 `source.RegisterProtectionSource` (`vmwareParams`) |
-| `ProtectionSources().ListProtectionSources` / `ListProtectionSourcesRootNodes` | v1 `protection_sources.ListProtectionSources` / `ListProtectionSourcesRootNodes` (v2: `source.GetProtectionSources`) |
+| `ProtectionSources().ListProtectionSources` / `ListProtectionSourcesRootNodes` | v1 `protection_sources.ListProtectionSources` / `ListProtectionSourcesRootNodes` (v2 `source.GetProtectionSources` existed in v0.74.2 but was removed from the 7.5 SDK; use v1) |
 | `ProtectionSources().UpdateProtectionSource` / `DeleteUnregisterProtectionSource` | v1 `protection_sources.UpdateProtectionSource` / `UnregisterProtectionSource` (v2: `source.UpdateProtectionSourceRegistration` / `DeleteProtectionSourceRegistration`) |
 | `ProtectionJobs().Create/Get/Update/Delete/CreateRunProtectionJob` (job_vmware, job_run) | v1 `protection_jobs.CreateProtectionJob/GetProtectionJobs/UpdateProtectionJob/DeleteProtectionJob/RunProtectionJob` (modern equivalent: v2 `protection_group.*` — **changes resource ID format**, see 6.4) |
 | `ProtectionRuns().GetProtectionRuns` / `CreateCancelProtectionJobRun` (job_run) | v1 `protection_runs.GetProtectionRuns` / `CancelProtectionJobRun` (v2: `protection_group` run APIs) |
