@@ -88,7 +88,7 @@ note: Written from first principles against the current code base. Earlier migra
 terraform-provider-cohesity/
 ├── main.go                         # providerserver.Serve (protocol 6)
 ├── internal/
-│   ├── client/                     # go-sdk v0.74.2 wrapper: auth/token cache, TLS, timeouts, retries, ctx
+│   ├── client/                     # go-sdk (7.5 branch) wrapper: auth/token cache, TLS, timeouts, retries, ctx
 │   ├── provider/                   # Framework provider (Metadata/Schema/Configure/Resources/DataSources)
 │   ├── resources/<name>/           # one package per resource: resource.go, schema.go, model.go, mapping.go, *_test.go
 │   ├── fwtypes/                    # custom types: unordered IP list, GCP network name
@@ -112,7 +112,7 @@ The legacy `cohesity/` package (SDKv2) stays untouched on the branch until the i
 | `github.com/hashicorp/terraform-plugin-log` | v0.11.0 | `tflog` with field masking |
 | `github.com/hashicorp/terraform-plugin-testing` | v1.16.0 | acceptance + state-compat tests |
 | `github.com/hashicorp/terraform-plugin-docs` | v0.25.0 | docs generation (tooling) |
-| `github.com/cohesity/go-sdk` | v0.74.2 | the only Cohesity API client (Scenario B) |
+| `github.com/cohesity/go-sdk` | `7.5` branch, pinned to commit `629d225` (`v0.0.0-20261217073045-629d22553bcb`) | the only Cohesity API client (Scenario B). Switch to the `v0.75.x` tag once published: the untagged pseudo-version sorts below v0.74.2, so `go get -u` would otherwise move back to the 7.4 SDK |
 | ~~`terraform-plugin-sdk/v2`~~, ~~`terraform-plugin-mux`~~ | removed | not needed in a single-release migration |
 
 ### 3.2 Protocol version decision

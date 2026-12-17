@@ -5,7 +5,7 @@ go 1.26.0
 toolchain go1.27.5
 
 require (
-	github.com/cohesity/go-sdk v0.74.2
+	github.com/cohesity/go-sdk v0.0.0-20261217073045-629d22553bcb
 	github.com/cohesity/management-sdk-go v1.1.2
 	github.com/go-openapi/runtime v0.34.1
 	github.com/go-openapi/strfmt v0.28.1

@@ -35,8 +35,8 @@ github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UF
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/cloudflare/circl v1.6.3 h1:9GPOhQGF9MCYUeXyMYlqTR6a5gTrgR/fBLXvUgtVcg8=
 github.com/cloudflare/circl v1.6.3/go.mod h1:2eXP6Qfat4O/Yhh8BznvKnJ+uzEoTQ6jVKJRn81BiS4=
-github.com/cohesity/go-sdk v0.74.2 h1:Pe+HxqnLlvNmFFPJxrQpWnkUP96HdNqN0V9FPKo0Mh4=
-github.com/cohesity/go-sdk v0.74.2/go.mod h1:qShIkwXmoR1p3jPQxcD9jUzl6OzxLte+FN3YA54u6oM=
+github.com/cohesity/go-sdk v0.0.0-20261217073045-629d22553bcb h1:m9aqv4L8R5pRoJ4f8H/2daj5pxETRC7QGJ9DjarFagM=
+github.com/cohesity/go-sdk v0.0.0-20261217073045-629d22553bcb/go.mod h1:osGlkfemS8SAxVPR2eZSyEox7HBZUFaRmbc+GLyqBXM=
 github.com/cohesity/management-sdk-go v1.1.2 h1:1hoBoKaEWam4aSaSkRzCr5zJkG0Ma7dTcLzEcBUQ43o=
 github.com/cohesity/management-sdk-go v1.1.2/go.mod h1:6x1vvGzN4NCabZQRpYjS72BNjqtDWGCbklGrGbmhAXQ=
 github.com/cyphar/filepath-securejoin v0.6.1 h1:5CeZ1jPXEiYt3+Z6zqprSAgSWiggmpVyciv8syjIpVE=
