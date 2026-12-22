@@ -17,6 +17,7 @@ import (
 
 	"github.com/cohesity/terraform-provider-cohesity/internal/client"
 	"github.com/cohesity/terraform-provider-cohesity/internal/fwvalidators"
+	"github.com/cohesity/terraform-provider-cohesity/internal/resources/backuppolicy"
 	"github.com/cohesity/terraform-provider-cohesity/internal/resources/syslogserver"
 )
 
@@ -193,6 +194,7 @@ func (p *cohesityProvider) Configure(ctx context.Context, req provider.Configure
 
 func (p *cohesityProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		backuppolicy.NewResource,
 		syslogserver.NewResource,
 	}
 }
