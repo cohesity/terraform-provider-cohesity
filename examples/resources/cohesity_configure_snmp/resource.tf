@@ -1,22 +1,29 @@
-resource "cohesity_configure_snmp" "snmp" {
-  server = "0.0.0.0"
-  snmp_version = "V2C"
-  agent_port = 161
-  trap_port = 162
+variable "snmp_auth_password" {
+  type      = string
+  sensitive = true
+}
 
-  trap_user {
-    user_name     = "trap_user"
-    auth_password = "auth_password"
-    auth_protocol = "auth_protocol"
-    priv_password = "priv_password"
-    priv_protocol = "priv_protocol"
-  }
+variable "snmp_priv_password" {
+  type      = string
+  sensitive = true
+}
+
+# The cluster must be able to reach the SNMP manager, even to disable SNMP on destroy.
+resource "cohesity_configure_snmp" "snmp" {
+  server       = "192.0.2.50"
+  snmp_version = "V3"
 
   read_user {
-    user_name     = "read_user"
-    auth_password = "auth_password"
-    auth_protocol = "auth_protocol"
-    priv_password = "priv_password"
-    priv_protocol = "priv_protocol"
+    user_name     = "cohesity-monitor"
+    auth_protocol = "SHA256"
+    auth_password = var.snmp_auth_password
+    priv_protocol = "AES256"
+    priv_password = var.snmp_priv_password
+  }
+
+  trap_user {
+    user_name     = "cohesity-traps"
+    auth_protocol = "SHA256"
+    auth_password = var.snmp_auth_password
   }
 }

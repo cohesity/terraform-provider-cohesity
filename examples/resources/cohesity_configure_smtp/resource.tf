@@ -1,8 +1,13 @@
+variable "smtp_password" {
+  type      = string
+  sensitive = true
+}
+
 resource "cohesity_configure_smtp" "smtp" {
-  smtp_server = "0.0.0.0"
-  port = 123
-  sender_email_address = "example@example.com"
-  username = "username"
-  password = "password"
-  use_ssl = false
+  smtp_server          = "smtp.example.com"
+  port                 = 587
+  sender_email_address = "cohesity-alerts@example.com"
+  username             = "cohesity-alerts@example.com"
+  password             = var.smtp_password
+  use_ssl              = false
 }

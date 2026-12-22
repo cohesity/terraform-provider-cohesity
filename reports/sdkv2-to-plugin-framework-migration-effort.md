@@ -250,6 +250,19 @@ Singleton cluster setting; keep the ID format `smtp-config-<unix time>`.
 - `use_ssl` default `false` becomes a `booldefault`.
 - `port` gains `int64validator.Between(1,65535)` (BC-06).
 
+**Status: ported (M1).** `internal/resources/smtp`. Verified on Cohesity 7.5, including a v2.1.4 → Framework state-compat test with an empty plan:
+
+| Finding on 7.5 | Handling in the port |
+|----------------|----------------------|
+| GET answers `null` when SMTP was never configured; go-sdk decodes it as an empty struct | Empty hostname means "not configured": removed from state |
+| PUT replaces the whole configuration; omitted fields are cleared | Every attribute is sent on each apply; removing `username` clears it on the cluster (tested) |
+| `password` is never returned | Kept from plan/state; import ignores it. v2.1.4 wrote `""` on read; read now treats `""` as unset |
+| v2.1.4 sends `username: ""` when unset, and the cluster stores and returns `""` | An empty username from the cluster reads as null (the cause of a non-empty plan in the state-compat test before this fix) |
+| Port 0 is rejected (400) | `Between(1,65535)` at plan |
+| DELETE answers 204 and succeeds when nothing is configured | Used as is |
+
+New constraints (BC-06): `port` 1–65535; `smtp_server`, `sender_email_address`, `username` and `password` must not be empty strings (an empty password would otherwise be an endless diff, as the cluster never returns it).
+
 ### 6.3 `cohesity_configure_snmp`: A 2 d · B 2.5 d
 
 | Attribute | Framework |
@@ -263,6 +276,21 @@ Consistency hazards the Framework will expose:
 - **Secrets read back from the API.** Read writes `auth_password`/`priv_password` from the API and maps protocol names (`kAuthMD5` → `MD5`). If the API masks passwords, or the config uses different casing, the post-apply state won't match the plan and the Framework reports "inconsistent result". Take secrets from plan/state only, never from the API.
 - **V2C overrides.** For V2C the code forces user names and protocols that differ from config. Make those nested attributes `Optional+Computed`, or stop overriding them.
 - **Invalid example.** The shipped example uses `auth_protocol = "auth_protocol"`. With `OneOf("MD5","SHA")` it is rejected (BC-06); fix the example.
+
+**Status: ported (M1).** `internal/resources/snmp`. Verified on Cohesity 7.5, including a v2.1.4 → Framework state-compat test with an empty plan:
+
+| Finding on 7.5 | Handling in the port |
+|----------------|----------------------|
+| There is no DELETE endpoint; only PUT with `operation: kOperationDisable`, after which GET still returns the disabled configuration | Destroy disables SNMP. A disabled (or never configured, `null`) configuration reads as gone |
+| The cluster checks that `server` is reachable on **every** PUT, including disable | Documented; the delete error explains it. Acceptance tests use the cluster VIP (`COHESITY_SNMP_SERVER` overrides) |
+| A read or write user is required; a trap user alone is rejected | Documented; left to the API error. A trap user is still always sent, as in v2.1.4 |
+| V3 rejects MD5 and DES ("deprecated and not supported"); SHA, SHA224–SHA512, AES, AES192, AES256 work. V2C still accepts the MD5/DES values v2.1.4 sends | Validators allow all go-sdk values (older clusters may accept MD5/DES); documented. The example uses SHA256/AES256 |
+| Passwords are never returned; V2C users come back with only `userName` and `securityLevel` | Passwords and V2C protocols kept from plan/state; v2.1.4's `""` values read as null |
+| V3 protocols are returned | Compared with what was actually sent, so drift is detected without diffs for values the provider does not send (for example `priv_protocol` without `auth_protocol`) |
+| The cluster always returns a trap user | Only user blocks declared in configuration are tracked (import takes all). v2.1.4 stored the default trap user and so showed a permanent diff when `trap_user` was omitted |
+| **v2.1.4 crashes** reading when SNMP was never configured (it dereferences the empty `version`) | n/a in the port |
+
+Warnings at plan: V2C user blocks with auth/priv settings (ignored for V2C); V3 `priv_protocol` without `auth_protocol` (not sent). New constraints (BC-06): protocol enums, ports 1–65535, non-empty `server`, `user_name` and passwords.
 
 ### 6.4 `cohesity_configure_notification_rules`: A 2.5 d · B 3 d
 

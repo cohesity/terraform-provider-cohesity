@@ -5,6 +5,7 @@
 //	COHESITY_DOMAIN                                      (optional, default LOCAL)
 //	COHESITY_CA_CERT_FILE or COHESITY_INSECURE_SKIP_VERIFY=true
 //	COHESITY_TLS_SERVER_NAME                             (optional)
+//	COHESITY_SNMP_SERVER                                 (optional, default COHESITY_IP; must be reachable from the cluster)
 package acctest
 
 import (
