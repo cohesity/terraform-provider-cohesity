@@ -3,24 +3,32 @@
 page_title: "cohesity_syslog_server Resource - cohesity"
 subcategory: ""
 description: |-
-  Manages a syslog server that the Cohesity cluster forwards logs to.
+  Manages a syslog server that the Cohesity cluster forwards logs to. With tcp, the cluster checks that the server is reachable whenever forwarding is enabled. Import with the numeric ID the cluster assigned to the server.
 ---
 
 # cohesity_syslog_server (Resource)
 
-Manages a syslog server that the Cohesity cluster forwards logs to.
+Manages a syslog server that the Cohesity cluster forwards logs to. With tcp, the cluster checks that the server is reachable whenever forwarding is enabled. Import with the numeric ID the cluster assigned to the server.
 
 ## Example Usage
 
 ```terraform
 resource "cohesity_syslog_server" "syslog" {
-  name           = "syslog"
-  ip_address     = "0.0.0.0"
-  port           = 514
-  protocol       = "udp"
-  ca_certificate = "*****"
-  program_names  = ["sshd"]
-  is_enabled     = false
+  name          = "syslog"
+  ip_address    = "192.0.2.10"
+  port          = 514
+  protocol      = "udp"
+  program_names = ["sshd", "cluster_audit"]
+}
+
+# Over TLS (the default for tcp), the cluster needs the CA that signed the syslog server's certificate.
+resource "cohesity_syslog_server" "syslog_tls" {
+  name           = "syslog-tls"
+  ip_address     = "192.0.2.11"
+  port           = 6514
+  protocol       = "tcp"
+  ca_certificate = file("syslog-ca.pem")
+  program_names  = ["cluster_audit"]
 }
 ```
 
@@ -29,18 +37,29 @@ resource "cohesity_syslog_server" "syslog" {
 
 ### Required
 
-- `ca_certificate` (String) PEM-encoded CA certificate used to verify the syslog server when TLS is enabled; the cluster requires a CA certificate (CA:TRUE). The cluster does not return it, so changes made outside Terraform are not detected.
 - `ip_address` (String) IP address of the syslog server.
 - `name` (String) Name of the syslog server.
 - `port` (Number) Port the syslog server listens on.
-- `program_names` (List of String) List of program names.
+- `program_names` (List of String) Programs whose logs are forwarded, for example sshd or cluster_audit. Valid names are defined by the cluster.
 - `protocol` (String) Transport protocol: tcp or udp.
 
 ### Optional
 
+- `ca_certificate` (String) PEM-encoded CA certificate used to verify the syslog server. Required when TLS is enabled; the cluster requires a CA certificate (CA:TRUE). The cluster does not return it, so changes made outside Terraform are not detected.
 - `is_enabled` (Boolean) Whether log forwarding to this server is enabled. Defaults to true.
 - `tls_enabled` (Boolean) Whether logs are sent over TLS. Only supported with tcp. Defaults to true for tcp and false for udp.
 
 ### Read-Only
 
 - `id` (String) Syslog server ID assigned by the cluster.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import with the numeric ID the cluster assigned to the syslog server (GET /v2/syslog lists them).
+terraform import cohesity_syslog_server.syslog 1
+```

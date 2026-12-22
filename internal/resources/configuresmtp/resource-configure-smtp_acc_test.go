@@ -1,12 +1,14 @@
-package smtp_test
+package configuresmtp_test
 
 import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/cohesity/go-sdk/v2/client/platform"
+	"github.com/cohesity/go-sdk/v2/models"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -79,6 +81,35 @@ resource "cohesity_configure_smtp" "test" {
 	})
 }
 
+func TestAccSMTP_isActive(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig() + basicConfig,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("is_active"), knownvalue.Bool(true)),
+				},
+			},
+			{
+				// Pausing email in the UI must survive an unrelated change made with Terraform.
+				PreConfig: func() { pauseOutsideTerraform(t) },
+				Config:    acctest.ProviderConfig() + strings.Replace(basicConfig, "= 25", "= 2525", 1),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("is_active"), knownvalue.Bool(false)),
+				},
+				Check: checkClusterActive(false),
+			},
+			{
+				Config: acctest.ProviderConfig() + strings.Replace(basicConfig, "= 25", "= 2525\n  is_active = true", 1),
+				Check:  checkClusterActive(true),
+			},
+		},
+	})
+}
+
 func TestAccSMTP_disappears(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
@@ -109,6 +140,42 @@ func clearOutsideTerraform(*terraform.State) error {
 	}
 	_, err = c.V2.Platform.ClearSMTPConfiguration(platform.NewClearSMTPConfigurationParamsWithContext(context.Background()), nil)
 	return err
+}
+
+func pauseOutsideTerraform(t *testing.T) {
+	t.Helper()
+	c, err := acctest.NewClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	got, err := c.V2.Platform.GetSMTPConfiguration(platform.NewGetSMTPConfigurationParamsWithContext(ctx), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inactive := false
+	body := &models.UpdateSMTPParams{SMTPConfiguration: *got.Payload}
+	body.IsActive = &inactive
+	if _, err := c.V2.Platform.UpdateSMTPConfiguration(platform.NewUpdateSMTPConfigurationParamsWithContext(ctx).WithBody(body), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkClusterActive(want bool) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		c, err := acctest.NewClient()
+		if err != nil {
+			return err
+		}
+		resp, err := c.V2.Platform.GetSMTPConfiguration(platform.NewGetSMTPConfigurationParamsWithContext(context.Background()), nil)
+		if err != nil {
+			return err
+		}
+		if got := resp.Payload.IsActive; got == nil || *got != want {
+			return fmt.Errorf("cluster SMTP isActive = %v, want %v", got, want)
+		}
+		return nil
+	}
 }
 
 func checkClusterUsername(want string) resource.TestCheckFunc {

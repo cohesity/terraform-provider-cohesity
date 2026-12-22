@@ -1,4 +1,4 @@
-package smtp
+package configuresmtp
 
 import (
 	"testing"
@@ -16,9 +16,20 @@ func TestConfigured(t *testing.T) {
 	}
 }
 
+func TestToAPI_isActive(t *testing.T) {
+	m := ConfigureSMTPModel{SMTPServer: types.StringValue("smtp.example.com"), Port: types.Int64Value(25), IsActive: types.BoolUnknown()}
+	if got := m.toAPI().IsActive; got != nil {
+		t.Errorf("unknown is_active sent as %v, want omitted so the cluster chooses", *got)
+	}
+	m.IsActive = types.BoolValue(false)
+	if got := m.toAPI().IsActive; got == nil || *got {
+		t.Errorf("is_active = false sent as %v", got)
+	}
+}
+
 func TestFromAPI(t *testing.T) {
 	sender := "noreply@example.com"
-	m := smtpModel{Password: types.StringValue(""), Username: types.StringValue("stale")}
+	m := ConfigureSMTPModel{Password: types.StringValue(""), Username: types.StringValue("stale")}
 	m.fromAPI(&models.SMTPConfiguration{Hostname: "smtp.example.com", Port: 587, SenderEmailAddress: &sender})
 
 	if m.SMTPServer.ValueString() != "smtp.example.com" || m.Port.ValueInt64() != 587 || m.SenderEmailAddress.ValueString() != sender {
@@ -33,14 +44,20 @@ func TestFromAPI(t *testing.T) {
 	if m.UseSSL.IsNull() || m.UseSSL.ValueBool() {
 		t.Errorf("use_ssl = %s, want false when the cluster omits it", m.UseSSL)
 	}
+	if !m.IsActive.ValueBool() {
+		t.Errorf("is_active = %s, want true when the cluster omits it", m.IsActive)
+	}
 
-	empty := ""
+	empty, inactive := "", false
 	m.Password = types.StringValue("kept")
-	m.fromAPI(&models.SMTPConfiguration{Hostname: "smtp.example.com", Port: 587, Username: &empty})
+	m.fromAPI(&models.SMTPConfiguration{Hostname: "smtp.example.com", Port: 587, Username: &empty, IsActive: &inactive})
 	if !m.Username.IsNull() {
 		t.Errorf("username = %s, want the empty username v2.1.4 stores on the cluster to read as null", m.Username)
 	}
 	if m.Password.ValueString() != "kept" {
 		t.Error("the password is never returned by the cluster and must be kept")
+	}
+	if m.IsActive.ValueBool() {
+		t.Error("is_active = true, want false as returned")
 	}
 }

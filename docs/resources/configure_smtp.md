@@ -3,12 +3,12 @@
 page_title: "cohesity_configure_smtp Resource - cohesity"
 subcategory: ""
 description: |-
-  Configures the SMTP server the Cohesity cluster sends email through. The cluster has a single SMTP configuration: creating this resource replaces any existing one, and destroying it clears it.
+  Configures the SMTP server the Cohesity cluster sends email through. The cluster has a single SMTP configuration: creating this resource replaces any existing one, and destroying it clears it. An existing configuration can be imported with any ID.
 ---
 
 # cohesity_configure_smtp (Resource)
 
-Configures the SMTP server the Cohesity cluster sends email through. The cluster has a single SMTP configuration: creating this resource replaces any existing one, and destroying it clears it.
+Configures the SMTP server the Cohesity cluster sends email through. The cluster has a single SMTP configuration: creating this resource replaces any existing one, and destroying it clears it. An existing configuration can be imported with any ID.
 
 ## Example Usage
 
@@ -39,6 +39,7 @@ resource "cohesity_configure_smtp" "smtp" {
 
 ### Optional
 
+- `is_active` (Boolean) Whether the cluster sends email through this configuration. Set to false to pause email without removing the configuration. If not set, the cluster's current value is kept (true for a new configuration).
 - `password` (String, Sensitive) Specifies the password of the SMTP user. This is required if username is specified in the request. The cluster does not return it, so changes made outside Terraform are not detected.
 - `use_ssl` (Boolean) This is set to true when the SMTP server uses SSL/TLS without supporting STARTTLS. Typically, this is used for port 465.
 - `username` (String) Specifies the username which will be used to connect to the SMTP server. If username is not specified, then it would imply that SMTP server is set up for unauthenticated access.
@@ -46,3 +47,15 @@ resource "cohesity_configure_smtp" "smtp" {
 ### Read-Only
 
 - `id` (String) Identifier of this configuration in Terraform state.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# The cluster has a single SMTP configuration, so any ID imports it.
+# The password is not returned by the cluster; set it in configuration and apply after importing.
+terraform import cohesity_configure_smtp.smtp smtp-config
+```

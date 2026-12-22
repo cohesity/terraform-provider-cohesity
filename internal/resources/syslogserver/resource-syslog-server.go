@@ -1,3 +1,4 @@
+// Package syslogserver implements cohesity_syslog_server, a syslog server the cluster forwards logs to.
 package syslogserver
 
 import (
@@ -48,69 +49,57 @@ type syslogServerResource struct {
 	client *client.Client
 }
 
-type syslogServerModel struct {
-	ID            types.String `tfsdk:"id"`
-	Name          types.String `tfsdk:"name"`
-	IPAddress     types.String `tfsdk:"ip_address"`
-	Port          types.Int64  `tfsdk:"port"`
-	Protocol      types.String `tfsdk:"protocol"`
-	IsEnabled     types.Bool   `tfsdk:"is_enabled"`
-	TLSEnabled    types.Bool   `tfsdk:"tls_enabled"`
-	CACertificate types.String `tfsdk:"ca_certificate"`
-	ProgramNames  types.List   `tfsdk:"program_names"`
-}
-
 func (r *syslogServerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_syslog_server"
+	resp.TypeName = req.ProviderTypeName + "_" + ResourceCohesitySyslogServer
 }
 
 func (r *syslogServerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages a syslog server that the Cohesity cluster forwards logs to.",
+		Description: SyslogServerDescResource,
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
+			SyslogServerFieldID: schema.StringAttribute{
 				Computed:      true,
-				Description:   "Syslog server ID assigned by the cluster.",
+				Description:   SyslogServerDescID,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"name": schema.StringAttribute{
+			SyslogServerFieldName: schema.StringAttribute{
 				Required:    true,
-				Description: "Name of the syslog server.",
+				Description: SyslogServerDescName,
 			},
-			"ip_address": schema.StringAttribute{
+			SyslogServerFieldIPAddress: schema.StringAttribute{
 				Required:    true,
-				Description: "IP address of the syslog server.",
+				Description: SyslogServerDescIPAddress,
 				Validators:  []validator.String{fwvalidators.IPAddress()},
 			},
-			"port": schema.Int64Attribute{
+			SyslogServerFieldPort: schema.Int64Attribute{
 				Required:    true,
-				Description: "Port the syslog server listens on.",
+				Description: SyslogServerDescPort,
 				Validators:  []validator.Int64{int64validator.Between(1, 65535)},
 			},
-			"protocol": schema.StringAttribute{
+			SyslogServerFieldProtocol: schema.StringAttribute{
 				Required:    true,
-				Description: "Transport protocol: tcp or udp.",
-				Validators:  []validator.String{stringvalidator.OneOf("tcp", "udp")},
+				Description: SyslogServerDescProtocol,
+				Validators:  []validator.String{stringvalidator.OneOf(ProtocolTCP, ProtocolUDP)},
 			},
-			"is_enabled": schema.BoolAttribute{
+			SyslogServerFieldIsEnabled: schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(true),
-				Description: "Whether log forwarding to this server is enabled. Defaults to true.",
+				Description: SyslogServerDescIsEnabled,
 			},
-			"tls_enabled": schema.BoolAttribute{
+			SyslogServerFieldTLSEnabled: schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "Whether logs are sent over TLS. Only supported with tcp. Defaults to true for tcp and false for udp.",
+				Description: SyslogServerDescTLSEnabled,
 			},
-			"ca_certificate": schema.StringAttribute{
-				Required:    true,
-				Description: "PEM-encoded CA certificate used to verify the syslog server when TLS is enabled; the cluster requires a CA certificate (CA:TRUE). The cluster does not return it, so changes made outside Terraform are not detected.",
+			SyslogServerFieldCACertificate: schema.StringAttribute{
+				Optional:    true,
+				Description: SyslogServerDescCACert,
 			},
-			"program_names": schema.ListAttribute{
+			SyslogServerFieldProgramNames: schema.ListAttribute{
 				Required:    true,
 				ElementType: types.StringType,
-				Description: "List of program names.",
+				Description: SyslogServerDescProgramNames,
 			},
 		},
 	}
@@ -129,16 +118,27 @@ func (r *syslogServerResource) Configure(_ context.Context, req resource.Configu
 }
 
 func (r *syslogServerResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var protocol types.String
+	var protocol, caCertificate types.String
 	var tlsEnabled types.Bool
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("protocol"), &protocol)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("tls_enabled"), &tlsEnabled)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(SyslogServerFieldProtocol), &protocol)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(SyslogServerFieldTLSEnabled), &tlsEnabled)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(SyslogServerFieldCACertificate), &caCertificate)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if protocol.ValueString() == "udp" && tlsEnabled.ValueBool() {
-		resp.Diagnostics.AddAttributeError(path.Root("tls_enabled"), "TLS is not supported with udp",
-			"The cluster rejects TLS for udp syslog servers. Use protocol = \"tcp\" or set tls_enabled = false.")
+	if protocol.ValueString() == ProtocolUDP && tlsEnabled.ValueBool() {
+		resp.Diagnostics.AddAttributeError(path.Root(SyslogServerFieldTLSEnabled), SyslogServerErrUDPWithTLS, SyslogServerErrUDPWithTLSDetail)
+		return
+	}
+	if protocol.IsUnknown() || tlsEnabled.IsUnknown() || !caCertificate.IsNull() {
+		return
+	}
+	tls := tlsEnabled.ValueBool()
+	if tlsEnabled.IsNull() {
+		tls = defaultTLS(protocol.ValueString()).ValueBool()
+	}
+	if tls {
+		resp.Diagnostics.AddAttributeError(path.Root(SyslogServerFieldCACertificate), SyslogServerErrTLSWithoutCA, SyslogServerErrTLSWithoutCADtl)
 	}
 }
 
@@ -149,9 +149,9 @@ func (r *syslogServerResource) ModifyPlan(ctx context.Context, req resource.Modi
 		return
 	}
 	var configured types.Bool
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("tls_enabled"), &configured)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(SyslogServerFieldTLSEnabled), &configured)...)
 	var protocol types.String
-	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("protocol"), &protocol)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root(SyslogServerFieldProtocol), &protocol)...)
 	if resp.Diagnostics.HasError() || !configured.IsNull() || protocol.IsUnknown() {
 		return
 	}
@@ -159,25 +159,25 @@ func (r *syslogServerResource) ModifyPlan(ctx context.Context, req resource.Modi
 	if !req.State.Raw.IsNull() {
 		var priorTLS types.Bool
 		var priorProtocol types.String
-		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("tls_enabled"), &priorTLS)...)
-		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("protocol"), &priorProtocol)...)
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(SyslogServerFieldTLSEnabled), &priorTLS)...)
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(SyslogServerFieldProtocol), &priorProtocol)...)
 		if resp.Diagnostics.HasError() {
 			return
 		}
 		if !priorTLS.IsNull() && priorProtocol.Equal(protocol) {
-			resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("tls_enabled"), priorTLS)...)
+			resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(SyslogServerFieldTLSEnabled), priorTLS)...)
 			return
 		}
 	}
-	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("tls_enabled"), defaultTLS(protocol.ValueString()))...)
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(SyslogServerFieldTLSEnabled), defaultTLS(protocol.ValueString()))...)
 }
 
 func defaultTLS(protocol string) types.Bool {
-	return types.BoolValue(protocol == "tcp")
+	return types.BoolValue(protocol == ProtocolTCP)
 }
 
 func (r *syslogServerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan syslogServerModel
+	var plan SyslogServerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -194,11 +194,11 @@ func (r *syslogServerResource) Create(ctx context.Context, req resource.CreateRe
 	created, err := r.client.V2.Syslog.AddSyslogServer(
 		syslog.NewAddSyslogServerParamsWithContext(ctx).WithBody(body), nil, acceptCreate)
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating syslog server", err.Error())
+		resp.Diagnostics.AddError(SyslogServerErrCreate, err.Error())
 		return
 	}
 	if created.Payload == nil || created.Payload.ID == nil {
-		resp.Diagnostics.AddError("Error creating syslog server", "The cluster did not return an ID for the new syslog server.")
+		resp.Diagnostics.AddError(SyslogServerErrCreate, "The cluster did not return an ID for the new syslog server.")
 		return
 	}
 
@@ -207,7 +207,7 @@ func (r *syslogServerResource) Create(ctx context.Context, req resource.CreateRe
 }
 
 func (r *syslogServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state syslogServerModel
+	var state SyslogServerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -220,7 +220,7 @@ func (r *syslogServerResource) Read(ctx context.Context, req resource.ReadReques
 
 	server, found, err := r.get(ctx, id)
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading syslog server", err.Error())
+		resp.Diagnostics.AddError(SyslogServerErrRead, err.Error())
 		return
 	}
 	if !found {
@@ -236,7 +236,7 @@ func (r *syslogServerResource) Read(ctx context.Context, req resource.ReadReques
 }
 
 func (r *syslogServerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state syslogServerModel
+	var plan, state SyslogServerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -257,7 +257,7 @@ func (r *syslogServerResource) Update(ctx context.Context, req resource.UpdateRe
 	_, err := r.client.V2.Syslog.UpdateSyslogServerByID(
 		syslog.NewUpdateSyslogServerByIDParamsWithContext(ctx).WithID(id).WithBody(body), nil, acceptOK)
 	if err != nil {
-		resp.Diagnostics.AddError("Error updating syslog server", err.Error())
+		resp.Diagnostics.AddError(SyslogServerErrUpdate, err.Error())
 		return
 	}
 
@@ -266,7 +266,7 @@ func (r *syslogServerResource) Update(ctx context.Context, req resource.UpdateRe
 }
 
 func (r *syslogServerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state syslogServerModel
+	var state SyslogServerModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -284,11 +284,11 @@ func (r *syslogServerResource) Delete(ctx context.Context, req resource.DeleteRe
 	if exists, listErr := r.exists(ctx, id); listErr == nil && !exists {
 		return
 	}
-	resp.Diagnostics.AddError("Error deleting syslog server", err.Error())
+	resp.Diagnostics.AddError(SyslogServerErrDelete, err.Error())
 }
 
 func (r *syslogServerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughID(ctx, path.Root(SyslogServerFieldID), req, resp)
 }
 
 // get returns the syslog server with the given ID. The cluster answers a missing ID
@@ -323,13 +323,13 @@ func parseID(v types.String) (int32, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	id, err := strconv.ParseInt(v.ValueString(), 10, 32)
 	if err != nil {
-		diags.AddAttributeError(path.Root("id"), "Invalid syslog server ID",
+		diags.AddAttributeError(path.Root(SyslogServerFieldID), SyslogServerErrInvalidID,
 			fmt.Sprintf("Expected a numeric syslog server ID, got %q.", v.ValueString()))
 	}
 	return int32(id), diags
 }
 
-func (m syslogServerModel) toAPI(ctx context.Context) (*models.SyslogServer, diag.Diagnostics) {
+func (m SyslogServerModel) toAPI(ctx context.Context) (*models.SyslogServer, diag.Diagnostics) {
 	programNames := []string{}
 	diags := m.ProgramNames.ElementsAs(ctx, &programNames, false)
 	port := int32(m.Port.ValueInt64()) // #nosec G115 -- schema validates 1-65535
@@ -347,7 +347,7 @@ func (m syslogServerModel) toAPI(ctx context.Context) (*models.SyslogServer, dia
 
 // fromAPI copies the attributes the cluster returns. ca_certificate is never
 // returned, so the value already in state is kept.
-func (m *syslogServerModel) fromAPI(ctx context.Context, s *models.SyslogServer) diag.Diagnostics {
+func (m *SyslogServerModel) fromAPI(ctx context.Context, s *models.SyslogServer) diag.Diagnostics {
 	m.Name = types.StringPointerValue(s.Name)
 	m.IPAddress = types.StringPointerValue(s.IP)
 	if s.Port != nil {

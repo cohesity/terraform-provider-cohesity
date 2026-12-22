@@ -3,12 +3,12 @@
 page_title: "cohesity_configure_snmp Resource - cohesity"
 subcategory: ""
 description: |-
-  Configures SNMP on the Cohesity cluster. The cluster has a single SNMP configuration: creating this resource replaces any existing one. The cluster cannot delete it, so destroying this resource disables SNMP. The cluster checks that server is reachable on every change, including when SNMP is disabled, and requires a read_user or write_user.
+  Configures SNMP on the Cohesity cluster. The cluster has a single SNMP configuration: creating this resource replaces any existing one, and an existing enabled configuration can be imported with any ID. The cluster cannot delete it, so destroying this resource disables SNMP. The cluster checks that server is reachable on every change, including when SNMP is disabled, and Cohesity 7.5 requires a read_user or write_user.
 ---
 
 # cohesity_configure_snmp (Resource)
 
-Configures SNMP on the Cohesity cluster. The cluster has a single SNMP configuration: creating this resource replaces any existing one. The cluster cannot delete it, so destroying this resource disables SNMP. The cluster checks that server is reachable on every change, including when SNMP is disabled, and requires a read_user or write_user.
+Configures SNMP on the Cohesity cluster. The cluster has a single SNMP configuration: creating this resource replaces any existing one, and an existing enabled configuration can be imported with any ID. The cluster cannot delete it, so destroying this resource disables SNMP. The cluster checks that server is reachable on every change, including when SNMP is disabled, and Cohesity 7.5 requires a read_user or write_user.
 
 ## Example Usage
 
@@ -57,7 +57,7 @@ resource "cohesity_configure_snmp" "snmp" {
 - `read_user` (Block List) SNMP Read User Info for this cluster. At most one block. (see [below for nested schema](#nestedblock--read_user))
 - `snmp_version` (String) SnmpVersion is the SNMP version to talk with SNMP agent. Options: V2C, V3. Defaults to V2C.
 - `trap_port` (Number) TrapPort is the port traps are sent to on the server. Defaults to 162.
-- `trap_user` (Block List) SNMP Trap User Info for this cluster. If omitted, the cluster's default trap user (cohesityV2Public or cohesityV3Public) is configured but not tracked in state. At most one block. (see [below for nested schema](#nestedblock--trap_user))
+- `trap_user` (Block List) SNMP Trap User Info for this cluster. If omitted, the cluster's trap user is replaced by the default one (cohesityV2Public or cohesityV3Public, without authentication), which is not tracked in state. At most one block. (see [below for nested schema](#nestedblock--trap_user))
 - `write_user` (Block List) SNMP Write User Info for this cluster. At most one block. (see [below for nested schema](#nestedblock--write_user))
 
 ### Read-Only
@@ -98,3 +98,15 @@ Optional:
 - `priv_password` (String, Sensitive) PrivPassword is the privacy password for SNMP V3 users. The cluster does not return it, so changes made outside Terraform are not detected.
 - `priv_protocol` (String) PrivProtocol is the privacy protocol for SNMP V3 users: DES, AES, AES192, AES256. Requires auth_protocol. If omitted, the user has no privacy. Ignored for V2C. Cohesity 7.5 rejects DES.
 - `user_name` (String) UserName is the user name to access SNMP V2 or SNMP V3 agent. Default is cohesityV2Public for SNMP Version V2C and cohesityV3Public for SNMP Version V3
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# The cluster has a single SNMP configuration, so any ID imports it; SNMP must be enabled.
+# Passwords are not returned by the cluster; set them in configuration and apply after importing.
+terraform import cohesity_configure_snmp.snmp snmp-config
+```

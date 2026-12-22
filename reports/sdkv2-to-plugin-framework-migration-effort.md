@@ -90,13 +90,23 @@ terraform-provider-cohesity/
 ├── internal/
 │   ├── client/                     # go-sdk (7.5 branch) wrapper: auth/token cache, TLS, timeouts, retries, ctx
 │   ├── provider/                   # Framework provider (Metadata/Schema/Configure/Resources/DataSources)
-│   ├── resources/<name>/           # one package per resource: resource.go, schema.go, model.go, mapping.go, *_test.go
+│   ├── resources/<name>/           # one package per resource, named like terraform-provider-instana (see below)
 │   ├── fwtypes/                    # custom types: unordered IP list, GCP network name
 │   ├── fwvalidators/               # email, NetApp source type, FQDN, shell-safe identifiers
 │   └── acctest/                    # ProtoV6 factories, env-based config, pre-checks, state-compat helpers
 ├── templates/ docs/ examples/      # tfplugindocs
 └── terraform-registry-manifest.json  # protocol_versions: ["6.0"]
 ```
+
+Resource packages follow the naming of [terraform-provider-instana](https://github.com/instana/terraform-provider-instana/tree/main/internal/resources/automationaction). The package is the resource name without the provider prefix and underscores (`cohesity_configure_smtp` → `configuresmtp`). Its files are:
+
+| File | Contents |
+|------|----------|
+| `resource-<name>.go` | Schema, CRUD, import and API mapping (`<name>` in kebab case, e.g. `configure-smtp`) |
+| `resource-<name>-constants.go` | Resource name, field names, descriptions, error and warning texts |
+| `<name>-model.go` | Terraform model structs |
+| `resource-<name>_test.go` | Unit tests (same package) |
+| `resource-<name>_acc_test.go` | Acceptance tests (`<package>_test`) |
 
 The legacy `cohesity/` package (SDKv2) stays untouched on the branch until the integration milestone (M5), so it remains the reference implementation for behaviour comparisons. It is then deleted in one commit.
 
@@ -221,7 +231,7 @@ Effort figures are person-days for an engineer familiar with Go and Terraform. E
 | `port` | Int, Required, `IntBetween(1,65535)` | `Int64Attribute{Required, Validators: int64validator.Between(1,65535)}` |
 | `protocol` | String, Required, `StringInSlice(tcp,udp)` | `stringvalidator.OneOf("tcp","udp")` |
 | `is_enabled` | Bool, Optional, Default true | `BoolAttribute{Optional, Computed, Default: booldefault.StaticBool(true)}` |
-| `ca_certificate` | String, Required | `StringAttribute{Required}` |
+| `ca_certificate` | String, Required | `StringAttribute{Optional}`; required at plan only when TLS is enabled |
 | `program_names` | List(String), Required | `ListAttribute{ElementType: StringType, Required}` |
 
 Behavioural items:
@@ -239,6 +249,9 @@ Behavioural items:
 | A missing ID returns **500** "Failed to find syslog server", not 404 | Absence confirmed by listing; resource removed from state when gone |
 | `caCertificate` is never returned | Kept from state; import ignores it. v2.1.4 wrote `""` on read (perpetual diff) |
 | With tcp + TLS, the cluster requires `ca_certificate` to be a real CA (`CA:TRUE`) | Documented on the attribute |
+| Without TLS the cluster accepts no CA certificate; with TLS and none it answers **500** "CA certificate is not specified" | `ca_certificate` made Optional (v2.1.4 required it, even for udp); TLS without it is rejected at plan with the fix in the message |
+| With tcp and forwarding enabled, the cluster checks the server is reachable ("Host … is not reachable via port … with tcp", 500); udp, or `is_enabled = false`, is not checked | Documented on the resource |
+| An update that omits `facilityList`, `msgPatternList`, `rawMsgPatternList` keeps the cluster's values | Not exposed (as in v2.1.4); values set in the UI survive Terraform updates |
 | Valid program names are cluster-defined (`sshd`, `cluster_audit`, …); e.g. `kernel` is rejected | Left to the API error; no client-side list |
 
 These are BC-12-type behaviour changes (things that failed now work); no state migration is needed.
@@ -250,7 +263,7 @@ Singleton cluster setting; keep the ID format `smtp-config-<unix time>`.
 - `use_ssl` default `false` becomes a `booldefault`.
 - `port` gains `int64validator.Between(1,65535)` (BC-06).
 
-**Status: ported (M1).** `internal/resources/smtp`. Verified on Cohesity 7.5, including a v2.1.4 → Framework state-compat test with an empty plan:
+**Status: ported (M1).** `internal/resources/configuresmtp`. Verified on Cohesity 7.5, including a v2.1.4 → Framework state-compat test with an empty plan:
 
 | Finding on 7.5 | Handling in the port |
 |----------------|----------------------|
@@ -260,6 +273,7 @@ Singleton cluster setting; keep the ID format `smtp-config-<unix time>`.
 | v2.1.4 sends `username: ""` when unset, and the cluster stores and returns `""` | An empty username from the cluster reads as null (the cause of a non-empty plan in the state-compat test before this fix) |
 | Port 0 is rejected (400) | `Between(1,65535)` at plan |
 | DELETE answers 204 and succeeds when nothing is configured | Used as is |
+| `isActive` (pause email without removing the configuration) is reset to `true` by any PUT that omits it | New `is_active` (Optional+Computed, keeps the cluster's value when not set), so a pause made in the UI survives Terraform updates (tested) |
 
 New constraints (BC-06): `port` 1–65535; `smtp_server`, `sender_email_address`, `username` and `password` must not be empty strings (an empty password would otherwise be an endless diff, as the cluster never returns it).
 
@@ -277,20 +291,21 @@ Consistency hazards the Framework will expose:
 - **V2C overrides.** For V2C the code forces user names and protocols that differ from config. Make those nested attributes `Optional+Computed`, or stop overriding them.
 - **Invalid example.** The shipped example uses `auth_protocol = "auth_protocol"`. With `OneOf("MD5","SHA")` it is rejected (BC-06); fix the example.
 
-**Status: ported (M1).** `internal/resources/snmp`. Verified on Cohesity 7.5, including a v2.1.4 → Framework state-compat test with an empty plan:
+**Status: ported (M1).** `internal/resources/configuresnmp`. Verified on Cohesity 7.5, including a v2.1.4 → Framework state-compat test with an empty plan:
 
 | Finding on 7.5 | Handling in the port |
 |----------------|----------------------|
 | There is no DELETE endpoint; only PUT with `operation: kOperationDisable`, after which GET still returns the disabled configuration | Destroy disables SNMP. A disabled (or never configured, `null`) configuration reads as gone |
 | The cluster checks that `server` is reachable on **every** PUT, including disable | Documented; the delete error explains it. Acceptance tests use the cluster VIP (`COHESITY_SNMP_SERVER` overrides) |
-| A read or write user is required; a trap user alone is rejected | Documented; left to the API error. A trap user is still always sent, as in v2.1.4 |
+| A read or write user is required; a trap user alone is rejected | Plan warning naming the fix (a warning, not an error, in case older clusters differ). A trap user is still always sent, as in v2.1.4, so omitting `trap_user` resets it to the default (documented) |
+| `vip` and `systemInfo` in a PUT are ignored (not stored) | Not exposed; nothing is lost by omitting them |
 | V3 rejects MD5 and DES ("deprecated and not supported"); SHA, SHA224–SHA512, AES, AES192, AES256 work. V2C still accepts the MD5/DES values v2.1.4 sends | Validators allow all go-sdk values (older clusters may accept MD5/DES); documented. The example uses SHA256/AES256 |
 | Passwords are never returned; V2C users come back with only `userName` and `securityLevel` | Passwords and V2C protocols kept from plan/state; v2.1.4's `""` values read as null |
 | V3 protocols are returned | Compared with what was actually sent, so drift is detected without diffs for values the provider does not send (for example `priv_protocol` without `auth_protocol`) |
 | The cluster always returns a trap user | Only user blocks declared in configuration are tracked (import takes all). v2.1.4 stored the default trap user and so showed a permanent diff when `trap_user` was omitted |
 | **v2.1.4 crashes** reading when SNMP was never configured (it dereferences the empty `version`) | n/a in the port |
 
-Warnings at plan: V2C user blocks with auth/priv settings (ignored for V2C); V3 `priv_protocol` without `auth_protocol` (not sent). New constraints (BC-06): protocol enums, ports 1–65535, non-empty `server`, `user_name` and passwords.
+Warnings at plan: no `read_user`/`write_user`; V2C user blocks with auth/priv settings (ignored for V2C); V3 `priv_protocol` without `auth_protocol` (not sent). Blocks that are still unknown at validation (dynamic blocks) are skipped rather than failing. New constraints (BC-06): protocol enums, ports 1–65535, non-empty `server`, `user_name` and passwords.
 
 ### 6.4 `cohesity_configure_notification_rules`: A 2.5 d · B 3 d
 

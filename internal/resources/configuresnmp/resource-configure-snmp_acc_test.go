@@ -1,4 +1,4 @@
-package snmp_test
+package configuresnmp_test
 
 import (
 	"context"
