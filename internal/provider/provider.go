@@ -18,6 +18,7 @@ import (
 	"github.com/cohesity/terraform-provider-cohesity/internal/client"
 	"github.com/cohesity/terraform-provider-cohesity/internal/fwvalidators"
 	"github.com/cohesity/terraform-provider-cohesity/internal/resources/syslogserver"
+	vmwareregistration "github.com/cohesity/terraform-provider-cohesity/internal/resources/vmware/registration"
 )
 
 const (
@@ -191,9 +192,11 @@ func (p *cohesityProvider) Configure(ctx context.Context, req provider.Configure
 	resp.DataSourceData = c
 }
 
+// Resources returns the resources served by this provider.
 func (p *cohesityProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		syslogserver.NewResource,
+		vmwareregistration.NewResource,
 	}
 }
 

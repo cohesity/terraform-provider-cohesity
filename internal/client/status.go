@@ -1,6 +1,17 @@
 package client
 
-import "github.com/go-openapi/runtime"
+import (
+	"errors"
+	"net/http"
+
+	"github.com/go-openapi/runtime"
+)
+
+// IsNotFound reports whether err is a go-sdk error response with status 404.
+func IsNotFound(err error) bool {
+	var coded interface{ Code() int }
+	return errors.As(err, &coded) && coded.Code() == http.StatusNotFound
+}
 
 // AcceptStatus returns a go-sdk operation option that treats the status the cluster
 // actually sends as the one the generated code expects. Some endpoints (for example
