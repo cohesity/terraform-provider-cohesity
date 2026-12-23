@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 
 	"github.com/cohesity/terraform-provider-cohesity/internal/client"
 	"github.com/cohesity/terraform-provider-cohesity/internal/provider"
@@ -100,6 +101,10 @@ func NewClient() (*client.Client, error) {
 	}
 	return client.New(cfg)
 }
+
+// MoveStateVersionChecks skips a test on Terraform versions without moved blocks
+// between resource types, which were added in Terraform 1.8.
+var MoveStateVersionChecks = []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_8_0)}
 
 // StateCompatSteps creates resourceConfig with LastSDKv2Version, then plans the same
 // configuration with the Framework provider and requires an empty plan.

@@ -90,13 +90,23 @@ terraform-provider-cohesity/
 ├── internal/
 │   ├── client/                     # go-sdk (7.5 branch) wrapper: auth/token cache, TLS, timeouts, retries, ctx
 │   ├── provider/                   # Framework provider (Metadata/Schema/Configure/Resources/DataSources)
-│   ├── resources/<name>/           # one package per resource: resource.go, schema.go, model.go, mapping.go, *_test.go
+│   ├── resources/
+│   │   ├── <name>/                 # one package per resource that is not VMware-specific
+│   │   └── vmware/                 # VMware resources, one package per resource
+│   │       ├── registration/       # cohesity_registration_vmware
+│   │       └── protectiongroup/    # cohesity_protection_group_vmware
 │   ├── fwtypes/                    # custom types: unordered IP list, GCP network name
 │   ├── fwvalidators/               # email, NetApp source type, FQDN, shell-safe identifiers
 │   └── acctest/                    # ProtoV6 factories, env-based config, pre-checks, state-compat helpers
 ├── templates/ docs/ examples/      # tfplugindocs
 └── terraform-registry-manifest.json  # protocol_versions: ["6.0"]
 ```
+
+**Resource package layout.**
+- VMware resources are grouped under `internal/resources/vmware/`. Folder layout does not affect resource type names, schemas or state.
+- Each package is named after its folder (`registration`, `protectiongroup`). The provider imports them with a `vmware` prefix (`vmwareregistration`, `vmwareprotectiongroup`), so packages for other platforms can reuse the folder names.
+- Files keep the resource name: `resource-<name>.go`, `resource-<name>-constants.go`, `<name>-model.go`, `resource-<name>_test.go` and `resource-<name>_acc_test.go`.
+- Resources that are not VMware-specific stay directly under `internal/resources/`, for example `syslogserver` and `protectiongrouprun` (it runs any protection group).
 
 The legacy `cohesity/` package (SDKv2) stays untouched on the branch until the integration milestone (M5), so it remains the reference implementation for behaviour comparisons. It is then deleted in one commit.
 
@@ -283,6 +293,8 @@ Bugs that must be fixed as part of the port, because the Framework won't accept 
 
 ### 6.5 `cohesity_source_vmware`: A 2.5 d · B 3 d
 
+Package: `internal/resources/vmware/registration` (`cohesity_registration_vmware`).
+
 - **Defaults:** 8 defaults → `*default.Static*` with `Computed`.
 - **Password:** `Required` + `EnvDefaultFunc` → `Optional` + env resolution in Create/Update (§4).
 - **`vmware_type`:** add `OneOf("VCenter","VCloudDirector","HostSystem")` and `RequiresReplace()`. Today a change is silently ignored because the code checks `vmwareType` (BC-12).
@@ -308,6 +320,8 @@ API: management-sdk-go → go-sdk v1 `protection_sources.*` (same models).
 - Scenario B replaces the private `/backupsources` raw calls with go-sdk v1 `backup_sources.*` and removes the request-body-in-error leak.
 
 ### 6.8 `cohesity_job_vmware`: A 3 d · B 4 d
+
+Package: `internal/resources/vmware/protectiongroup` (`cohesity_protection_group_vmware`).
 
 | Attribute | Framework |
 |-----------|-----------|
