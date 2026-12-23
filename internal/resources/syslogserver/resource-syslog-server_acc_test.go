@@ -30,7 +30,6 @@ resource "cohesity_syslog_server" "test" {
   port           = %d
   protocol       = %q
   is_enabled     = %t
-  ca_certificate = "unused"
   program_names  = %s
 }
 `, name, port, protocol, enabled, programs)
@@ -95,6 +94,56 @@ resource "cohesity_syslog_server" "test" {
 `,
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`TLS is not supported with udp`),
+			},
+		},
+	})
+}
+
+func TestAccSyslogServer_tlsWithoutCARejectedAtPlan(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig() + `
+resource "cohesity_syslog_server" "test" {
+  name          = "tf-acc-invalid"
+  ip_address    = "192.0.2.10"
+  port          = 6514
+  protocol      = "tcp"
+  program_names = ["sshd"]
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`ca_certificate is required when TLS is enabled`),
+			},
+		},
+	})
+}
+
+func TestAccSyslogServer_tcpWithoutTLS(t *testing.T) {
+	name := "tf-acc-" + sdkacctest.RandString(8)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		CheckDestroy:             checkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderConfig() + fmt.Sprintf(`
+resource "cohesity_syslog_server" "test" {
+  name          = %q
+  ip_address    = "192.0.2.10"
+  port          = 514
+  protocol      = "tcp"
+  tls_enabled   = false
+  is_enabled    = false
+  program_names = ["sshd"]
+}
+`, name),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("tls_enabled"), knownvalue.Bool(false)),
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("ca_certificate"), knownvalue.Null()),
+				},
 			},
 		},
 	})

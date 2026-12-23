@@ -17,6 +17,8 @@ import (
 
 	"github.com/cohesity/terraform-provider-cohesity/internal/client"
 	"github.com/cohesity/terraform-provider-cohesity/internal/fwvalidators"
+	"github.com/cohesity/terraform-provider-cohesity/internal/resources/configuresmtp"
+	"github.com/cohesity/terraform-provider-cohesity/internal/resources/configuresnmp"
 	"github.com/cohesity/terraform-provider-cohesity/internal/resources/syslogserver"
 )
 
@@ -193,6 +195,8 @@ func (p *cohesityProvider) Configure(ctx context.Context, req provider.Configure
 
 func (p *cohesityProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		configuresmtp.NewResource,
+		configuresnmp.NewResource,
 		syslogserver.NewResource,
 	}
 }

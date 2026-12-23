@@ -5,6 +5,8 @@
 //	COHESITY_DOMAIN                                      (optional, default LOCAL)
 //	COHESITY_CA_CERT_FILE or COHESITY_INSECURE_SKIP_VERIFY=true
 //	COHESITY_TLS_SERVER_NAME                             (optional)
+//	COHESITY_SNMP_SERVER                                 (optional, default COHESITY_IP; must be reachable from the cluster)
+//	COHESITY_ACC_CLUSTER_SETTINGS=true                   (required for SMTP and SNMP tests; see PreCheckClusterSettings)
 package acctest
 
 import (
@@ -46,6 +48,17 @@ func PreCheck(t *testing.T) {
 		if os.Getenv(env) == "" {
 			t.Fatalf("%s must be set for acceptance tests", env)
 		}
+	}
+}
+
+// PreCheckClusterSettings is PreCheck for cluster-wide settings such as SMTP and SNMP.
+// Those tests replace the cluster's configuration and clear or disable it when done, so
+// they are skipped unless COHESITY_ACC_CLUSTER_SETTINGS=true.
+func PreCheckClusterSettings(t *testing.T) {
+	t.Helper()
+	PreCheck(t)
+	if os.Getenv("COHESITY_ACC_CLUSTER_SETTINGS") != "true" {
+		t.Skip("set COHESITY_ACC_CLUSTER_SETTINGS=true to run tests that overwrite the cluster's SMTP or SNMP configuration")
 	}
 }
 
