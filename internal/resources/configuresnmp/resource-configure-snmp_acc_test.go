@@ -73,7 +73,7 @@ resource "cohesity_configure_snmp" "test" {
 
 func TestAccSNMP_basic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
+		PreCheck:                 func() { acctest.PreCheckClusterSettings(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
@@ -152,7 +152,7 @@ resource "cohesity_configure_snmp" "test" {
 
 func TestAccSNMP_disappears(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
+		PreCheck:                 func() { acctest.PreCheckClusterSettings(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
@@ -167,7 +167,7 @@ func TestAccSNMP_disappears(t *testing.T) {
 
 func TestAccSNMP_stateCompat(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { acctest.PreCheck(t) },
+		PreCheck:     func() { acctest.PreCheckClusterSettings(t) },
 		CheckDestroy: checkDestroy,
 		Steps:        acctest.StateCompatSteps(v2cConfig()),
 	})

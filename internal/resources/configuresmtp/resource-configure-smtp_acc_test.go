@@ -31,7 +31,7 @@ resource "cohesity_configure_smtp" "test" {
 
 func TestAccSMTP_basic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
+		PreCheck:                 func() { acctest.PreCheckClusterSettings(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
@@ -83,7 +83,7 @@ resource "cohesity_configure_smtp" "test" {
 
 func TestAccSMTP_isActive(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
+		PreCheck:                 func() { acctest.PreCheckClusterSettings(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
@@ -112,7 +112,7 @@ func TestAccSMTP_isActive(t *testing.T) {
 
 func TestAccSMTP_disappears(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
+		PreCheck:                 func() { acctest.PreCheckClusterSettings(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		CheckDestroy:             checkDestroy,
 		Steps: []resource.TestStep{
@@ -127,7 +127,7 @@ func TestAccSMTP_disappears(t *testing.T) {
 
 func TestAccSMTP_stateCompat(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { acctest.PreCheck(t) },
+		PreCheck:     func() { acctest.PreCheckClusterSettings(t) },
 		CheckDestroy: checkDestroy,
 		Steps:        acctest.StateCompatSteps(basicConfig),
 	})
